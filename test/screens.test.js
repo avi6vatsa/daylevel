@@ -69,3 +69,15 @@ test('Settings and first run', () => {
   for (const ai of ['claude', 'codex', 'other', 'chat']) { S.ui.ai = ai; V.settings(); }
   S.ui.ai = 'claude'; assert.match(text(V.settings()), /"\/a b\/bin\/daylevel\.js" mcp/); assert.match(text(V.welcome()), /Open today/);
 });
+
+test('setup changes read plainly, and the setup card shows how far it got', async () => {
+  const { store, d } = setup(false);
+  suggest(store, { source: 'AI', summary: 'About you', changes: [{ type: 'update_settings', name: 'Sam', areas: ['Self', 'Family', 'Work'], dayStart: 6 }, { type: 'add_measure', name: 'Runs' }, { type: 'update_year', year: 2027, page: 'lastyear', worked: 'Walking' }, { type: 'add_goal', title: 'Run 10 km', floor: 'Shoes on', steps: [{ week: 1, title: 'Buy shoes' }] }] });
+  S.data = { pending: pending(store), recent: [] }; const t = text(V.suggestions());
+  for (const x of [/Change your settings/, /Areas of life: .*Health.*Self, Family, Work/, /Day starts: +7 am +6 am/, /Track a number/, /2026 on a page, 2027/, /What worked: .*Walking/, /Set your main goal/, /Week 1: Buy shoes/]) assert.match(t, x);
+  assert.doesNotMatch(t, /page:|year:/);
+  const { setupProgress } = await import('../src/guide.js');
+  S.setup = setupProgress(store); S.data = { day: store.day(d), week: store.week(monday(d)) };
+  assert.match(text(V.today()), /Let your AI set up your plan/);
+  S.suggestions = pending(store); assert.match(text(V.welcome()), /Set it up with my AI/);
+});
