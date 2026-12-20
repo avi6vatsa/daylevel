@@ -61,7 +61,7 @@ export function go(route, date) {
 }
 export function readHash() {
   const [r, d] = location.hash.slice(1).split('/');
-  if (r && !['today', 'goals', 'sunday', 'suggestions', 'settings'].includes(r)) return false; // such as the skip link
+  if (r && !['today', 'goals', 'year', 'sunday', 'suggestions', 'settings'].includes(r)) return false; // such as the skip link
   leaveBox(); S.route = r || 'today';
   S.date = r === 'today' && /^\d{4}-\d\d-\d\d$/.test(d || '') ? d : S.today; S.data = {}; S.ui = {}; return true;
 }

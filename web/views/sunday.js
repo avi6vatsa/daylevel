@@ -5,6 +5,8 @@ import { icon, button, iconButton, field, input, tiny, area, line } from '../ui.
 import { LEVEL_INFO, LEVELS } from '/shared/levels.js';
 import { addDays, monday, fmt, toDate } from '/shared/dates.js';
 import { askAi } from './suggestions.js';
+import { drawPage } from './year.js';
+import { monthPlan, monthBack, MONTHS } from '/shared/year.js';
 
 // Early in the week you're usually catching up on the one before.
 const usual = t => { const m = monday(t), d = toDate(t).getDay(); return d >= 1 && d <= 3 ? addDays(m, -7) : m; };
@@ -53,14 +55,19 @@ function next(w) {
     h('h3', {}, 'Four booked hours'), h('p', { class: 'hint' }, 'All optional. They go on the day, and you can drag them somewhere better.'), h('div', { class: 'grid2' }, HOURS.map(([k, l, p, t]) => field(`${l}, ${t}`, input({ value: val(w, k), maxlength: 200, placeholder: p, onchange: saver(w, k) }))))];
 }
 
-const STEPS = [['Look', happened], ['Say', said], ['Score', wheel], ['Count', numbers], ['Plan', next]];
+function month(w) {
+  const { back, plan } = w.checkin, m = p => +p.page.slice(1);
+  return [h('h2', {}, `${MONTHS[m(back) - 1]} is ending`), h('p', { class: 'hint' }, 'Look back at the month, then set up the next one. Both are kept in the Year tab too.'),
+    h('div', { class: 'ymonth' }, drawPage(back.year, monthBack(m(back)), back.data), drawPage(plan.year, monthPlan(m(plan)), plan.data))];
+}
+const steps = w => [['Look', happened], ['Say', said], ['Score', wheel], ['Count', numbers], ...(w.checkin ? [['Month', month]] : []), ['Plan', next]];
 export function sunday() {
   const w = S.data.week; if (!w) return null;
-  const at = S.ui.step ?? 0, to = n => { document.activeElement?.blur(); setTimeout(() => { S.ui.step = n; render(); window.scrollTo({ top: 0 }); document.querySelector('.review h2')?.focus(); }, 0); };
+  const STEPS = steps(w), at = Math.min(S.ui.step ?? 0, STEPS.length - 1), to = n => { document.activeElement?.blur(); setTimeout(() => { S.ui.step = n; render(); window.scrollTo({ top: 0 }); document.querySelector('.review h2')?.focus(); }, 0); };
   const shift = n => { S.ui.week = addDays(S.ui.week, n * 7); S.ui.step = 0; refresh(); };
   const done = async () => { document.activeElement?.blur(); await new Promise(r => setTimeout(r, 60)); const r = await act('POST', `/api/week/${S.ui.week}/finish`, {}); if (r) { await go('today', r.next); toast("That's the week closed. Here's Monday."); } };
   return [h('header', { class: 'top' }, h('div', {}, h('p', { class: 'hi' }, w.finished ? 'Reviewed' : 'Sunday review'), h('h1', { class: 'range' }, iconButton('left', 'Week before', () => shift(-1)), `${d(w.monday)} to ${d(addDays(w.monday, 6))}`, iconButton('right', 'Week after', () => shift(1), { disabled: addDays(w.monday, 7) > S.today }))), button([icon('suggestions', 18), 'Ask your AI'], () => askAi('review', w.monday), 'ai')),
     h('ol', { class: 'stepper' }, STEPS.map(([t], i) => h('li', { key: t }, h('button', { type: 'button', class: i === at ? 'on' : i < at ? 'past' : '', 'aria-current': i === at ? 'step' : null, onclick: () => to(i) }, h('i', {}, i + 1), t)))),
     h('section', { class: `review s${at}`, key: `step${at}-${w.monday}` }, STEPS[at][1](w)),
-    h('footer', { class: 'review-foot' }, at > 0 && button('Back', () => to(at - 1), 'ghost'), h('span', { class: 'gap' }), at < 4 ? button('Next', () => to(at + 1), 'primary big') : button(w.finished ? 'Update next week' : 'Close the week', done, 'primary big'))];
+    h('footer', { class: 'review-foot' }, at > 0 && button('Back', () => to(at - 1), 'ghost'), h('span', { class: 'gap' }), at < STEPS.length - 1 ? button('Next', () => to(at + 1), 'primary big') : button(w.finished ? 'Update next week' : 'Close the week', done, 'primary big'))];
 }

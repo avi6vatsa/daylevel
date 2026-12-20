@@ -18,7 +18,7 @@ test('says hello and lists its tools', async () => {
   assert.equal(hi.result.protocolVersion, '2025-06-18');
   assert.equal((await h({ id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } })).result.protocolVersion, '2025-11-25');
   assert.equal(await h({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
-  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['read_planner', 'read_goals', 'read_week', 'list_suggestions', 'suggest_changes', 'open_planner']);
+  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['read_planner', 'read_goals', 'read_week', 'read_year', 'list_suggestions', 'suggest_changes', 'open_planner']);
   assert.equal((await h({ id: 3, method: 'resources/list' })).error.code, -32601);
   assert.equal((await h({ id: 4, method: 'tools/call', params: { name: 'constructor' } })).error.code, -32602);
 });
@@ -31,6 +31,14 @@ test('reads the day, suggests, and changes nothing by itself', async () => {
   assert.equal(store.get('tasks', t.id).start, null);
   assert.equal((await call(h, 'list_suggestions')).data.waiting[0].source, 'Codex');
   accept(store, r.data.id); assert.equal(store.get('tasks', t.id).start, 540);
+});
+test('reads the year in the person\'s own words, leaving out empty boxes', async () => {
+  const { store, h } = set();
+  store.saveYearPage(2027, 'oneline', { word: 'Steady', byDec: 'Run 10 km' }); store.saveYearPage(2027, 'trips', { soloWhere: 'Lisbon' });
+  const y = (await call(h, 'read_year')).data;
+  assert.equal(y.year, 2027);
+  assert.deepEqual(y.pages, [{ page: 'The year in one line', 'One word for 2027': 'Steady', 'Work back to today: By December': 'Run 10 km' }, { page: 'Trips', 'Solo: Where': 'Lisbon' }]);
+  assert.equal((await call(h, 'read_year', { year: 1200 })).error, true);
 });
 test('mistakes come back as words the AI can act on', async () => {
   const { h } = set();

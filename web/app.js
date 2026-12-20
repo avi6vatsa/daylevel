@@ -4,11 +4,12 @@ import { icon, button } from './ui.js';
 import { today, loadToday } from './views/today.js';
 import { goals, loadGoals } from './views/goals.js';
 import { sunday, loadSunday } from './views/sunday.js';
+import { year, loadYear } from './views/year.js';
 import { suggestions, loadSuggestions } from './views/suggestions.js';
 import { settings, loadSettings } from './views/settings.js';
 import { welcome } from './views/welcome.js';
 
-const PAGES = [['today', 'Today', today], ['goals', 'Goals', goals], ['sunday', 'Sunday', sunday], ['suggestions', 'Suggestions', suggestions], ['settings', 'Settings', settings]];
+const PAGES = [['today', 'Today', today], ['goals', 'Goals', goals], ['year', 'Year', year], ['sunday', 'Sunday', sunday], ['suggestions', 'Suggestions', suggestions], ['settings', 'Settings', settings]];
 
 function page() {
   const stopped = () => [h('h1', {}, 'Daylevel isn\'t running'), h('p', {}, 'Start it again, then try once more.'), button('Try again', refresh, 'primary')];
@@ -26,6 +27,6 @@ function page() {
     S.ui.focus?.(), S.dialog?.(),
   ];
 }
-setup(document.getElementById('app'), page, { today: loadToday, goals: loadGoals, sunday: loadSunday, suggestions: loadSuggestions, settings: loadSettings });
+setup(document.getElementById('app'), page, { today: loadToday, goals: loadGoals, year: loadYear, sunday: loadSunday, suggestions: loadSuggestions, settings: loadSettings });
 api('GET', '/api/state').then(s => { S.today = s.today; readHash(); return refresh(); }, () => refresh());
 listen();

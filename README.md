@@ -32,7 +32,8 @@ node bin/daylevel.js demo
 
 - **Today.** Choose a level and the plan reshapes. Drag tasks onto the day beside your calendar events, stretch them, or press the clock to find a gap. Press and hold to finish a habit. Every task and habit can have a smaller version for rough days.
 - **Goals.** Write down everything you want. Pairs go head to head until one is left. Work back from the finish line and drag the steps across 13 weeks.
-- **Sunday.** Five short steps: look, say, score, count, plan. Closing the week fills in the next one.
+- **Year.** Look back at last year, decide who you want to be, map what you want in each area, and give each quarter one goal. Money, people, trips, rest and a bingo card of small adventures. Anything on the goal map can go to Goals as an idea.
+- **Sunday.** Five short steps: look, say, score, count, plan. On the last Sunday of a month there's a sixth: look back at the month and plan the next. Closing the week fills in the next one.
 - **Suggestions.** Everything your AI proposes, with a tick box for each change.
 
 ## Connect your AI
@@ -67,7 +68,7 @@ Settings, Calendars. Paste the private link from Google, Apple or Outlook, or ch
 
 ## Not in it yet
 
-Phone app, sync between computers, two-way calendar sync.
+Phone app, sync between computers, two-way calendar sync, a vision board with pictures, and the printable worksheets.
 
 ## For developers
 

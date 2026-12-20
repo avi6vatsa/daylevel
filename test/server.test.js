@@ -24,6 +24,16 @@ async function up(t, fetcher) {
   return { call, port, file, store };
 }
 
+test('year pages save, read back and feed Goals', async t => {
+  const { call } = await up(t);
+  assert.equal((await call('PATCH', '/api/year/2027/map', { 'area:Health': 'Run 10 km' })).status, 200);
+  assert.deepEqual((await call('GET', '/api/year/2027')).body.pages.map, { 'area:Health': 'Run 10 km' });
+  assert.equal((await call('POST', '/api/year/2027/map/ideas', { area: 'Health' })).body.added, 1);
+  assert.equal((await call('GET', '/api/goals')).body[0].title, 'Run 10 km');
+  assert.equal((await call('PATCH', '/api/year/2027/nope', { a: 1 })).status, 404);
+  assert.match((await call('GET', '/api/prompt/year/2027-01-01')).body.text, /Run 10 km/);
+});
+
 test('add, change and read back', async t => {
   const { call } = await up(t);
   const a = await call('POST', '/api/tasks', { title: 'Write', date: '2027-01-05' });

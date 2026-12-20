@@ -1,5 +1,6 @@
 // Made-up data for the demo. Nobody's real plan.
 import { addDays, monday } from '../shared/dates.js';
+import { shownYear } from '../shared/year.js';
 
 export function fill(s) {
   const t = s.today(), mon = monday(t), start = addDays(mon, -14);
@@ -36,6 +37,14 @@ export function fill(s) {
   for (const [name, unit, v] of m) { const { id } = s.addMeasure({ name, unit }); v.forEach((x, i) => s.setReading(id, addDays(mon, (i - 6) * 7), x)); }
   const base = [5, 6, 4, 6, 7, 5, 4, 6];
   for (let w = 4; w >= 1; w--) s.saveWeek(addDays(mon, -7 * w), { scores: Object.fromEntries(s.settings().areas.map((a, i) => [a, Math.min(10, base[i] + ((w + i) % 3))])), worked: 'Running before work.', win: 'Two runs in the rain.' });
+  const y = shownYear(t), [health, , family, , , money, , joy] = s.settings().areas;
+  s.saveYearPage(y, 'lastyear', { worked: 'Walking to work. Cooking on Sundays.', didnt: 'Trying to change everything in January.', proudest: 'Finishing the evening course.', leaving: 'Saying yes to every invitation.' });
+  s.saveYearPage(y, 'threeyears', { live: 'A flat with a balcony and morning light', travelled: 'Japan, and around Portugal by train', described: 'Calm, reliable, fun to be around' });
+  s.saveYearPage(y, 'map', { [`area:${health}`]: 'Run 10 km without stopping\nIn bed by 11 on weeknights', [`area:${money}`]: 'Three months of rent saved', [`area:${family}`]: 'See my brother every month', [`area:${joy}`]: 'Cook five proper dinners' });
+  s.saveYearPage(y, 'oneline', { word: 'Steady', feel: 'Calm and strong', today: 'Put my running shoes by the door' });
+  s.saveYearPage(y, 'cost', { home: 14400, food: 6000, move: 1800, health: 900, trips: 2500, fun: 1500, save: 4800, earn: 36000 });
+  s.saveYearPage(y, 'bingo', { b0: 'Swim in the sea', b1: 'Learn three songs on the guitar', b2: 'Visit a new city by train', b5: 'Host dinner for six', b9: 'Watch the sunrise from a hill' });
+  s.saveYearPage(y, 'q1', { goal: 'Run 10 km without stopping', done: '10 km on the map, no walking' });
   const p2 = n => String(n).padStart(2, '0'), day = t.replaceAll('-', '');
   const ev = (a, b, name) => `BEGIN:VEVENT\r\nUID:${name}\r\nDTSTART:${day}T${a}00\r\nDTEND:${day}T${b}00\r\nRRULE:FREQ=DAILY\r\nSUMMARY:${name}\r\nEND:VEVENT\r\n`;
   const raw = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${ev('0900', '0930', 'Team check-in')}${ev('1300', '1400', 'Lunch with Jo')}${ev('1530', '1615', 'Dentist')}END:VCALENDAR\r\n`;

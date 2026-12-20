@@ -52,6 +52,9 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {
     ['GET', /^\/api\/week\/([\d-]+)$/, (_, m) => store.week(m)],
     ['PATCH', /^\/api\/week\/([\d-]+)$/, (b, m) => store.saveWeek(m, b)],
     ['POST', /^\/api\/week\/([\d-]+)\/finish$/, (_, m) => store.finishReview(m)],
+    ['GET', /^\/api\/year\/(\d{4})$/, (_, y) => store.year(+y)],
+    ['PATCH', /^\/api\/year\/(\d{4})\/([a-z0-9]+)$/, (b, y, p) => store.saveYearPage(+y, p, b)],
+    ['POST', /^\/api\/year\/(\d{4})\/map\/ideas$/, (b, y) => store.ideasFromMap(+y, b.area)],
     ['GET', /^\/api\/measures$/, () => store.measures()],
     ['POST', /^\/api\/measures$/, b => store.addMeasure(b)],
     ['DELETE', /^\/api\/measures\/(\d+)$/, (_, i) => store.archiveMeasure(id(i))],
@@ -66,7 +69,7 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {
     ['POST', /^\/api\/suggestions\/paste$/, b => suggest(store, { source: 'Pasted answer', ...readAnswer(b.text) })],
     ['POST', /^\/api\/suggestions\/(\d+)\/accept$/, (b, i) => accept(store, id(i), b.pick ?? null)],
     ['POST', /^\/api\/suggestions\/(\d+)\/reject$/, (_, i) => reject(store, id(i))],
-    ['GET', /^\/api\/prompt\/(day|goal|review|connected-day|connected-goal|connected-review)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
+    ['GET', /^\/api\/prompt\/(day|goal|review|year|connected-day|connected-goal|connected-review|connected-year)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
     ['GET', /^\/api\/connect$/, () => ({ command: nodePath(), script: path.join(ROOT, 'bin', 'daylevel.js') })],
   ];
   const files = {

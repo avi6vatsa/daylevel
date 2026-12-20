@@ -46,7 +46,7 @@ export function suggestions() {
     recent.length > 0 && h('section', { class: 'recent' }, h('h3', {}, 'Earlier'), recent.map(s => h('details', { key: s.id }, h('summary', {}, h('span', {}, s.summary), h('em', {}, s.status)), h('ul', { class: 'changes' }, s.changes.map((c, i) => change(c, i, s, false))))))];
 }
 
-const JOB = { day: 'Plan this day', goal: 'Break my goal into steps', review: 'Help with my review' };
+const JOB = { day: 'Plan this day', goal: 'Break my goal into steps', review: 'Help with my review', year: 'Help with my year' };
 export function askAi(kind, date) {
   let how = 'connected', paste = '';
   const get = async k => { try { const r = await api('GET', `/api/prompt/${k}/${date}`); await copy(r.text, 'Copied. Now paste it to your AI.'); } catch (e) { toast(e.message); } };

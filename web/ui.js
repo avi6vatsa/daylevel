@@ -10,6 +10,7 @@ const P = {
   goals: 'M5 21V4M5 5c4.500-2.500 8 2.500 14 0v9c-6 2.500-9.500-2.500-14 0',
   sunday: 'M20 12a8 8 0 1 1-2.600-5.900M20 3.500V8h-4.500',
   suggestions: 'M12 3.500l1.900 5.100 5.100 1.900-5.100 1.900L12 17.500l-1.900-5.100L5 10.500l5.100-1.900zM18.500 16l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z',
+  year: 'M8 3.500v3M16 3.500v3M4.500 9.500h15M6.500 5h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.500 13.500h.01M12 13.500h.01M15.500 13.500h.01M8.500 16.500h.01M12 16.500h.01',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400zM9 19.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400z',
   check: 'M5 12.500l4.500 4.500L19 7.500', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', left: 'M14.500 5l-7 7 7 7', right: 'M9.500 5l7 7-7 7',
   more: 'M5.500 12h.01M12 12h.01M18.500 12h.01', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2', play: 'M8 5.500v13l10.500-6.500z', back: 'M9 7L4.500 11.500 9 16M5 11.500h9.500a5 5 0 0 1 0 10H12',
@@ -34,7 +35,7 @@ export const FILL = { full: 92, steady: 66, rough: 38, empty: 12, none: 0 };
 export const tiny = (level, label) => h('span', { class: `tiny-tank ${level || 'none'}`, role: label ? 'img' : null, 'aria-label': label || null, 'aria-hidden': label ? null : 'true' }, h('i', { style: { height: `${FILL[level || 'none']}%` } }));
 
 /** One line over time. Gaps stay gaps. */
-export function line(readings, weeks, unit = '', label = '') {
+export function line(readings, weeks, unit = '', label = '', tip = w => `Week of ${w}`) {
   const W = 300, H = 84, pad = 10, pts = weeks.map((w, i) => ({ i, w, v: readings.find(r => r.monday === w)?.value ?? null })), have = pts.filter(p => p.v !== null);
   if (!have.length) return h('p', { class: 'quiet' }, 'Nothing logged yet. The line starts with your first number.');
   const lo = Math.min(...have.map(p => p.v)), hi = Math.max(...have.map(p => p.v)), span = hi - lo || 1;
@@ -42,6 +43,6 @@ export function line(readings, weeks, unit = '', label = '') {
   let d = '', pen = false; for (const p of pts) { if (p.v === null) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`; pen = true; }
   const last = have.at(-1);
   return h('svg', { class: 'line', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${label}: ${have.map(p => p.v + unit).join(', ')}` },
-    h('path', { d, fill: 'none' }), have.map(p => h('circle', { cx: x(p.i), cy: y(p.v), r: p === last ? 4.5 : 2.600, class: p === last ? 'last' : '' }, h('title', {}, `Week of ${p.w}: ${p.v}${unit ? ' ' + unit : ''}`))));
+    h('path', { d, fill: 'none' }), have.map(p => h('circle', { cx: x(p.i), cy: y(p.v), r: p === last ? 4.5 : 2.600, class: p === last ? 'last' : '' }, h('title', {}, `${tip(p.w)}: ${p.v}${unit ? ' ' + unit : ''}`))));
 }
 export const firstName = () => S.settings?.name || '';

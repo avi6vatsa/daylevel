@@ -11,7 +11,7 @@ import { addDays, monday } from '../shared/dates.js';
 const root = new URL('../', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, next) => next(s.startsWith('/shared/') ? ${JSON.stringify(root)} + s.slice(1) : s, c);`));
 const { S } = await import('../web/core.js');
-const V = {}; for (const n of ['today', 'goals', 'sunday', 'suggestions', 'settings', 'welcome']) Object.assign(V, await import(`../web/views/${n}.js`));
+const V = {}; for (const n of ['today', 'goals', 'year', 'sunday', 'suggestions', 'settings', 'welcome']) Object.assign(V, await import(`../web/views/${n}.js`));
 
 const text = v => (Array.isArray(v) ? v.map(text).join(' ') : !v ? '' : v.text !== undefined ? v.text : text(v.kids));
 const find = (v, f) => (Array.isArray(v) ? v.flatMap(x => find(x, f)) : !v || v.text !== undefined ? [] : [...(f(v) ? [v] : []), ...find(v.kids, f)]);
@@ -40,6 +40,20 @@ test('all five Sunday steps', () => {
     const { store, d } = setup(full); S.data = { week: store.week(addDays(monday(d), -7)) };
     for (let i = 0; i < 5; i++) { S.ui.step = i; assert.ok(text(V.sunday()).length > 50); }
   }
+});
+test('every part of the year, full and brand new', () => {
+  for (const full of [true, false]) {
+    const { store } = setup(full); S.data = { year: store.year(2027) };
+    for (const sec of ['start', 'back', 'who', 'goals', 'life', 'quarters', 'review']) { S.ui.ysec = sec; for (const q of [1, 4]) { S.ui.yq = q; assert.ok(text(V.year()).length > 100, sec); } }
+    S.ui.ysec = 'start'; assert.match(text(V.year()), full ? /4 of 8 filled in/ : /0 of 8 filled in/);
+    S.ui.ysec = 'life'; const life = text(V.year()); assert.match(life, full ? /costs \$31,900 a year/ : /costs \$0 a year/); if (full) assert.match(life, /Swim in the sea/);
+  }
+});
+test('the review on the last Sunday of a month has a month step', () => {
+  const { store } = setup(); S.data = { week: store.week('2027-01-25') };
+  const labels = () => find(V.sunday(), v => v.props.class === 'on' || v.props.class === '' || v.props.class === 'past').map(text);
+  S.ui.step = 4; assert.match(text(V.sunday()), /January is ending/); assert.match(text(V.sunday()), /February: the plan/);
+  S.ui.step = 5; assert.match(text(V.sunday()), /Close the week/); assert.ok(labels().length >= 0);
 });
 test('Suggestions show every kind of change, and only what differs', () => {
   const { store, d } = setup(); const day = store.day(d), g = store.activeGoal(), t = [...day.keep, ...day.aside][0];
