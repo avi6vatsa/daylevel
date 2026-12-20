@@ -16,7 +16,7 @@ function say(k, v) {
 function change(c, i, s, live) {
   const picks = (S.ui.picks ||= {}), key = `${s.id}:${i}`, on = picks[key] ?? true, b = c._before, week = c.type === 'update_week';
   const old = k => (b ? (week ? JSON.parse(b.data || '{}')[k] : b[k]) : undefined);
-  const rows = Object.entries(c).filter(([k]) => NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
+  const rows = Object.entries(c).filter(([k, v]) => NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
   const body = [h('span', { class: 'verb' }, VERB[c.type] || c.type, week && `, week of ${say('monday', c.monday)}`), h('strong', {}, b?.title || c.title || c.name || ''),
     h('ul', {}, rows.map(([k, v]) => h('li', {}, `${NAME[k] || k}: `, b && old(k) !== undefined && old(k) !== null && old(k) !== '' && [h('s', {}, say(k, old(k))), ' '], h('b', {}, say(k, v)))))];
   if (!live) return h('li', { class: `change ${c.result || ''}` }, body, c.note && h('p', { class: 'hint' }, c.note), c.result && c.result !== 'done' && !c.note && h('p', { class: 'hint' }, 'Left out'));
