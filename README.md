@@ -1,0 +1,74 @@
+# Daylevel
+
+A planner for the day you're actually having.
+
+Each morning you say how much is in the tank: full, steady, rough or empty. The day shrinks or grows to match. Nothing gets lost, it just waits. Behind that sits one goal at a time, split across 13 weeks, and a short review on Sundays.
+
+Your own AI (Claude, Codex, ChatGPT, Grok) can plan with you. It suggests. Nothing changes until you accept.
+
+It runs on your computer and keeps your plan there. No account, no cloud, no tracking.
+
+## Start it
+
+You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
+
+1. Download the zip and unpack it.
+2. Open **Start Daylevel.command** on a Mac, or **Start Daylevel.bat** on Windows. If a Mac blocks the file, use the command below instead.
+3. Your browser opens on Today.
+
+Or in a terminal, from the folder:
+
+```bash
+node bin/daylevel.js
+```
+
+To look around first with made-up data:
+
+```bash
+node bin/daylevel.js demo
+```
+
+## What's in it
+
+- **Today.** Choose a level and the plan reshapes. Drag tasks onto the day beside your calendar events, stretch them, or press the clock to find a gap. Press and hold to finish a habit. Every task and habit can have a smaller version for rough days.
+- **Goals.** Write down everything you want. Pairs go head to head until one is left. Work back from the finish line and drag the steps across 13 weeks.
+- **Sunday.** Five short steps: look, say, score, count, plan. Closing the week fills in the next one.
+- **Suggestions.** Everything your AI proposes, with a tick box for each change.
+
+## Connect your AI
+
+**Claude Code, as a plugin.** Type these in Claude Code, with the real path to the folder:
+
+```
+/plugin marketplace add /path/to/daylevel
+/plugin install daylevel@daylevel
+```
+
+**Codex, or Claude Code without the plugin.** Open Settings, Your AI. The right command for your computer is there to copy.
+
+**Any app that can run a local MCP server.** Command `node`, arguments `/path/to/daylevel/bin/daylevel.js` and `mcp`.
+
+**ChatGPT or Grok in the browser.** They can't reach your computer. Press *Ask your AI*, choose the chat option, copy the request and paste the answer back. It becomes a suggestion like any other.
+
+Then say things like "plan my day, I'm running on empty" or "help me with my Sunday review".
+
+## Show your calendar
+
+Settings, Calendars. Paste the private link from Google, Apple or Outlook, or choose a calendar file. Links update about every 15 minutes while Daylevel is running. It only reads your calendar. To take your planned blocks the other way, export them as a file.
+
+## Your data
+
+- Everything is in `~/.daylevel`, outside this folder, so you can replace the app without losing your plan. A backup is kept for each of the last 14 days you used it.
+- The page only answers your own computer. Other websites are refused.
+- Calendar links are never shown again in full, never included in the export, and never given to an AI.
+- An AI you connect reads the plan you ask it about, and its company handles that under your settings with them.
+
+## Not in it yet
+
+Phone app, sync between computers, two-way calendar sync.
+
+## For developers
+
+No dependencies and no build step. `npm test` runs the tests. `scripts/package.sh` makes the zip.
+
+Code is under the MIT licence. The fonts, Bricolage Grotesque and Instrument Sans, are under the SIL Open Font License; see `web/fonts`.
