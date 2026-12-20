@@ -125,5 +125,10 @@ test('voice: the key is kept, never shown, and a call starts through OpenAI', as
   assert.equal((await call('POST', '/api/voice/end', { call: c.body.call })).status, 200);
   assert.equal((await call('POST', '/api/voice/tool', { call: c.body.call, name: 'read_planner', args: {} })).status, 409);
   assert.equal((await call('POST', '/api/voice/call', { sdp: 'v=0', screen: 'today' }, { origin: 'https://evil.example' })).status, 403);
+  const c2 = await call('POST', '/api/voice/call', { sdp: 'v=0\r\noffer' });
+  const card = await call('POST', '/api/voice/tool', { call: c2.body.call, name: 'suggest_changes', args: { summary: 'Level', changes: [{ type: 'set_level', date: '2026-12-21', level: 'rough' }] } });
+  assert.equal((await call('POST', '/api/voice/alive', { call: c2.body.call })).status, 200);
+  assert.equal((await call('POST', '/api/voice/end', { call: c2.body.call })).body.put_away, 1);
+  assert.equal((await call('POST', `/api/suggestions/${card.body.id}/accept`, {})).status, 409);
   assert.equal((await call('DELETE', '/api/voice')).body.connected, false);
 });

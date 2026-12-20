@@ -89,7 +89,8 @@ test('the day level, a weekly number and closing the week arrive as changes too'
   assert.throws(() => one(s, [{ type: 'close_week', monday: d }]), /no review/);
   s.saveWeek(d, { nextFocus: 'Long run', health: 'Swim' });
   const close = one(s, [{ type: 'close_week', monday: d }]);
-  assert.ok(pending(s)[0].changes[0]._also.length === 0);
+  assert.deepEqual(pending(s)[0].changes[0]._also, ['Adds the task "Long run"', 'Adds the task "Swim"']);
+  assert.throws(() => one(s, [{ type: 'set_level', date: d, level: 'empty' }]), /wouldn't change anything/);
   accept(s, close.id);
   assert.deepEqual(s.all("SELECT title FROM tasks WHERE origin LIKE 'review:%' ORDER BY id").map(t => t.title), ['Long run', 'Swim']);
 });

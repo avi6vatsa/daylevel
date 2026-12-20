@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openStore } from '../src/store.js';
 import { voiceTools, buildSession, MODELS } from '../src/voice.js';
-import { pending, recent } from '../src/suggestions.js';
+import { pending, recent, suggest } from '../src/suggestions.js';
 
 const KEY = 'sk-proj-' + 'a'.repeat(40);
 function make(fetcher, { now = () => Date.now() } = {}) {
@@ -39,7 +39,7 @@ test('a model this key cannot use falls back to the next one', async () => {
   const { v } = make(async (_, o) => { const m = JSON.parse(o.body.get('session')).model; seen.push(m); return m === MODELS[0] ? new Response('', { status: 404 }) : new Response('v=0\r\nok'); });
   assert.equal((await v.startCall({ sdp: 'v=0\r\noffer' })).model, MODELS[1]); assert.deepEqual(seen, MODELS);
 });
-test('only one call starts at a time', async () => {
+test('only one call starts at a time, and only one runs at a time', async () => {
   let release; const { v } = make(() => new Promise(r => { release = () => r(new Response('v=0\r\nok')); }));
   const first = v.startCall({ sdp: 'v=0\r\noffer' });
   await assert.rejects(v.startCall({ sdp: 'v=0\r\noffer' }), /already starting/);
@@ -47,8 +47,9 @@ test('only one call starts at a time', async () => {
 });
 test('a call keeps only its own cards, and puts the rest away when it ends', async () => {
   const { v, store } = make(answer);
-  const a = (await v.startCall({ sdp: 'v=0\r\noffer' })).call, b = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
-  const mine = await card(v, a), other = await card(v, b), left = await v.runTool(a, 'suggest_changes', { summary: 'Win', changes: [{ type: 'update_week', monday: '2026-12-21', win: 'Ran twice' }] });
+  const a = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  const other = suggest(store, { source: 'Claude', summary: 'Level', changes: [{ type: 'set_level', date: '2026-12-22', level: 'full' }] });
+  const mine = await card(v, a), left = await v.runTool(a, 'suggest_changes', { summary: 'Win', changes: [{ type: 'update_week', monday: '2026-12-21', win: 'Ran twice' }] });
   assert.equal(pending(store).find(s => s.id === mine.id).source, 'Voice');
   await assert.rejects(v.runTool(a, 'keep_change', { id: other.id }), /made in this call/);
   assert.equal((await v.runTool(a, 'keep_change', { id: mine.id })).status, 'accepted');
@@ -57,6 +58,8 @@ test('a call keeps only its own cards, and puts the rest away when it ends', asy
   assert.equal(recent(store).find(s => s.id === left.id).status, 'withdrawn');
   assert.ok(pending(store).some(s => s.id === other.id));
   await assert.rejects(v.runTool(a, 'read_planner', {}), /ended/);
+  const b = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  await assert.rejects(v.runTool(b, 'keep_change', { id: left.id }), /made in this call/);
   await assert.rejects(v.runTool(b, 'show_screen', {}), /can't use/);
 });
 test('a call stops working after 30 minutes', async () => {
@@ -80,4 +83,35 @@ test('closing the week, removals and a new main goal need a tap, not a spoken ye
   assert.ok(pending(store).some(s => s.id === close.id));
   const drop = await v.runTool(c, 'drop_change', { id: close.id });
   assert.equal(drop.dropped, true); assert.ok(!pending(store).some(s => s.id === close.id));
+});
+
+test('a second call is refused while one is live, and allowed once that page is gone', async () => {
+  let t = 0; const { v } = make(answer, { now: () => t });
+  const a = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  await assert.rejects(v.startCall({ sdp: 'v=0\r\noffer' }), /another window/);
+  t = 60_000; v.alive(a); t = 120_000;
+  await assert.rejects(v.startCall({ sdp: 'v=0\r\noffer' }), /another window/);
+  t = 400_000; const b = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  await assert.rejects(v.runTool(a, 'read_planner', {}), /ended/); assert.ok(b);
+  v.endCall(b); assert.ok((await v.startCall({ sdp: 'v=0\r\noffer' })).call);
+});
+test('a 400 from OpenAI is not hidden by trying another model', async () => {
+  let n = 0; const { v } = make(async () => { n++; return new Response('bad', { status: 400 }); });
+  await assert.rejects(v.startCall({ sdp: 'v=0\r\noffer' }), /couldn't start/); assert.equal(n, 1);
+});
+test('get_started gives the voice its own saving rules, not the ones for text apps', async () => {
+  const { v } = make(answer); const c = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  const g = await v.runTool(c, 'get_started', {});
+  assert.doesNotMatch(JSON.stringify(g), /open_planner|accept it there/); assert.match(g.script, /instructions/);
+});
+test('removing a task or an area, or clearing review text, needs a tap', async () => {
+  const { v, store } = make(answer); const c = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  const t = store.addTask({ title: 'Call Mum', date: '2026-12-21' });
+  store.saveWeek('2026-12-21', { win: 'Ran twice' });
+  const areas = store.settings().areas;
+  for (const change of [{ type: 'remove_task', id: t.id }, { type: 'update_settings', areas: areas.slice(1) }, { type: 'update_week', monday: '2026-12-21', win: '' }]) {
+    const s = await v.runTool(c, 'suggest_changes', { summary: 'x', changes: [change] });
+    assert.ok(Number.isInteger(s.id), JSON.stringify(s));
+    await assert.rejects(v.runTool(c, 'keep_change', { id: s.id }), /needs a tap/);
+  }
 });

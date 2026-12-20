@@ -69,9 +69,9 @@ Press **Talk** on any screen (or *Set it up by voice* on the first screen) and t
 
 - It needs your own OpenAI API key, with access to the Realtime API. Paste it in Settings, Voice. It costs roughly 5 to 25 cents a minute of conversation on your OpenAI account, more the longer a call runs.
 - Every change shows as a card in the panel. Say "keep it" or tap Keep to save it, or tap Change. Cards you don't keep are put away when the call ends.
-- Closing the week, removing a task or step, and setting a new main goal need a tap, not just your voice.
+- Closing the week, removing a task, step or area, clearing something you wrote, setting a new main goal, and finishing or parking a goal need a tap, not just your voice. A spoken "keep it" only counts once you've said something after the card appeared.
 - Your voice, and the parts of your plan it reads, go to OpenAI under your account with them. Daylevel keeps no recordings or transcripts. Calls end when you press End, say goodbye, go quiet for a few minutes, or reach 30 minutes.
-- The key is kept in `voice.json` in your plan folder, readable only by you. It is never put in your plan, its download, or anything your AI app can read.
+- The key is kept in `voice.json` in your plan folder, readable only by you. It is never put in your plan or its download, and never sent to your AI app.
 
 ## Show your calendar
 

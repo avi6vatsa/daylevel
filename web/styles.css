@@ -170,7 +170,7 @@ dialog { color: inherit; } .sheet { border: 0; padding: 0; border-radius: 28px; 
   .sheet-in { padding: 18px; } .welcome { grid-template-columns: 1fr; gap: 20px; padding: 28px 18px; } .welcome .tank { height: 110px; width: 60px; } .stepper button { padding-right: 8px; } .range { font-size: 25px; } #toast { bottom: 84px; width: max-content; } .sliders label { grid-template-columns: 92px 1fr 22px; }
 }
 @media (hover: none) { .task .grip { display: block; } .add .btn { opacity: 1; } .resizer::after { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } .orb { transform: none !important; } }
 .strip-card.setup-card { background: #e8f1ec; color: var(--ink); } .strip-card.setup-card div span { color: #4b5a52; } .strip-card.setup-card .btn.primary { background: var(--ink); color: #fff; } .strip-card.setup-card .btn.ghost { background: transparent; color: var(--ink); }
 .welcome .guided { margin-top: 26px; padding-top: 20px; border-top: 1px solid #e3e7eb; } .welcome .guided p { margin: 0 0 10px; color: #4b5560; }
 

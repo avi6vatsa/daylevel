@@ -41,6 +41,7 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir, voic
     ['POST', /^\/api\/voice\/call$/, b => voice.startCall(b)],
     ['POST', /^\/api\/voice\/tool$/, b => voice.runTool(b.call, b.name, b.args)],
     ['POST', /^\/api\/voice\/end$/, b => voice.endCall(b.call)],
+    ['POST', /^\/api\/voice\/alive$/, b => voice.alive(b.call)],
     ['GET', /^\/api\/state$/, () => ({ today: store.today(), settings: store.settings(), suggestions: pending(store), setup: setupProgress(store), version: VERSION })],
     ['GET', /^\/api\/day\/([\d-]+)$/, (_, d) => withEvents(d)],
     ['PATCH', /^\/api\/day\/([\d-]+)$/, (b, d) => store.setDay(d, b)],

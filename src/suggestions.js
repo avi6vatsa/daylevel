@@ -48,6 +48,8 @@ const rows = store => ({
 /** Apply one change and list, in words, everything else it touched. */
 function applyWatched(store, c) {
   const a = rows(store); apply(store, c); const b = rows(store), also = [], own = CHANGES[c.type].table;
+  // Closing a week makes next week's tasks: name each one on the card.
+  if (c.type === 'close_week') for (const [id, t] of b.tasks) if (!a.tasks.has(id)) also.push(`Adds the task "${t.title}"`);
   for (const t of ['tasks', 'steps', 'goals']) for (const [id, was] of a[t]) {
     if (t === own && id === c.id) continue;
     const now = b[t].get(id);
@@ -68,6 +70,7 @@ function target(store, c) {
   if (c.type === 'update_week') return store.one('SELECT * FROM weeks WHERE monday=?', String(c.monday)) || { rev: 0 };
   if (c.type === 'set_level') { const l = store.one('SELECT level FROM days WHERE date=?', String(c.date))?.level ?? null; return { level: l, rev: JSON.stringify(l) }; }
   if (c.type === 'log_number') { const v = store.one('SELECT value FROM readings WHERE measure_id=? AND monday=?', c.measure_id, String(c.monday))?.value ?? null; return { value: v, rev: JSON.stringify(v) }; }
+  if (c.type === 'close_week') return store.one('SELECT rev, finished FROM weeks WHERE monday=?', String(c.monday)) || null;
   if (c.type === 'update_settings') { const s = store.settings(), mine = Object.fromEntries(SETTINGS.map(k => [k, s[k]])); return { ...mine, rev: JSON.stringify(mine) }; }
   if (c.type === 'update_year') {
     if (!Number.isInteger(c.year)) throw new Problem('"year" must be a year like 2027.');
@@ -91,6 +94,7 @@ export function suggest(store, { source, summary, reason = '', changes }) {
         try {
           if (!Object.hasOwn(CHANGES, c.type)) apply(store, c);
           const t = target(store, c);
+          if (t && ((c.type === 'set_level' && t.level === c.level) || (c.type === 'log_number' && t.value === c.value))) throw new Problem("it wouldn't change anything.");
           if (t && c.type.startsWith('update_')) {
             const now = c.type === 'update_week' ? JSON.parse(t.data || '{}') : t;
             if (!Object.keys(c).some(k => !['type', 'id', 'monday', 'year', 'page'].includes(k) && JSON.stringify(c[k]) !== JSON.stringify(now[k]) && !(typeof c[k] === 'boolean' && +c[k] === now[k]))) throw new Problem("it wouldn't change anything.");
