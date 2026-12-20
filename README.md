@@ -58,7 +58,9 @@ Settings, Calendars. Paste the private link from Google, Apple or Outlook, or ch
 
 ## Your data
 
-- Everything is in `~/.daylevel`, outside this folder, so you can replace the app without losing your plan. A backup is kept for each of the last 14 days you used it.
+- Everything is in `~/.daylevel`, outside this folder, so you can replace the app without losing your plan. A backup is made on each day it runs, and the last 14 are kept.
+- To go back to a backup, stop Daylevel and close any AI app connected to it. `node bin/daylevel.js restore` lists the days, and `node bin/daylevel.js restore 2027-01-31` goes back to one. The plan you had until then is kept beside it.
+- Your AI can start Daylevel in the background when you ask it to open the planner. `node bin/daylevel.js stop` stops it.
 - The page only answers your own computer. Other websites are refused.
 - Calendar links are never shown again in full, never included in the export, and never given to an AI.
 - An AI you connect reads the plan you ask it about, and its company handles that under your settings with them.

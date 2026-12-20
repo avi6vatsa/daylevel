@@ -21,6 +21,26 @@ function apply(store, c) {
   const { type, ...fields } = c;
   return kind.run(store, fields);
 }
+const rows = store => ({
+  tasks: new Map(store.all('SELECT id,title,kind,rev FROM tasks').map(r => [r.id, r])), steps: new Map(store.all('SELECT id,title,done,rev FROM steps').map(r => [r.id, r])),
+  goals: new Map(store.all('SELECT id,title,status,rev FROM goals').map(r => [r.id, r])),
+});
+/** Apply one change and list, in words, everything else it touched. */
+function applyWatched(store, c) {
+  const a = rows(store); apply(store, c); const b = rows(store), also = [], own = CHANGES[c.type].table;
+  for (const t of ['tasks', 'steps', 'goals']) for (const [id, was] of a[t]) {
+    if (t === own && id === c.id) continue;
+    const now = b[t].get(id);
+    if (!now) also.push(`Deletes "${was.title}"`);
+    else if (now.rev !== was.rev) also.push(t === 'tasks' ? `"${was.title}" becomes an ordinary to-do` : t === 'steps' ? `${now.done ? 'Ticks' : 'Unticks'} the step "${was.title}"` : `Parks your goal "${was.title}"`);
+  }
+  return also;
+}
+/** Names for the ids a change mentions, so a person can read it. */
+function names(store, c) {
+  const step = c.step_id ? store.get('steps', c.step_id) : CHANGES[c.type].table === 'steps' ? store.get('steps', c.id) : null, goal = c.goal_id || (CHANGES[c.type].table === 'steps' ? step.goal_id : null);
+  return { goal: goal ? store.get('goals', goal).title : undefined, step: c.step_id ? step.title : undefined };
+}
 function target(store, c) {
   if (c.type === 'update_week') return store.one('SELECT * FROM weeks WHERE monday=?', String(c.monday)) || { rev: 0 };
   return CHANGES[c.type].table ? store.get(CHANGES[c.type].table, c.id) : null;
@@ -40,10 +60,14 @@ export function suggest(store, { source, summary, reason = '', changes }) {
         try {
           if (!Object.hasOwn(CHANGES, c.type)) apply(store, c);
           const t = target(store, c);
-          saved.push({ ...c, _rev: t ? t.rev : null, _before: t });
+          if (t && c.type.startsWith('update_')) {
+            const now = c.type === 'update_week' ? JSON.parse(t.data || '{}') : t;
+            if (!Object.keys(c).some(k => !['type', 'id', 'monday'].includes(k) && JSON.stringify(c[k]) !== JSON.stringify(now[k]) && !(typeof c[k] === 'boolean' && +c[k] === now[k]))) throw new Problem("it wouldn't change anything.");
+          }
+          saved.push({ ...Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_'))), _rev: t ? t.rev : null, _before: t, _names: names(store, c) });
         } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; }
       });
-      changes.forEach((c, i) => { try { apply(store, c); } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; } });
+      changes.forEach((c, i) => { try { saved[i]._also = applyWatched(store, c); } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; } });
       throw new Undo();
     });
   } catch (e) { if (!(e instanceof Undo)) throw e; }
@@ -72,8 +96,13 @@ export function accept(store, id, pick = null) {
     changes.forEach((c, i) => {
       if (pick && !pick.includes(i)) { c.result = 'left out'; return; }
       if (stale[i]) { c.result = 'skipped'; c.note = 'You changed this after it was suggested.'; return; }
-      const { _rev, _before, result, note, ...plain } = c;
-      try { store.db.tx(() => apply(store, plain)); c.result = 'done'; touched.add(i); }
+      const { _rev, _before, _names, _also = [], result, note, ...plain } = c;
+      try {
+        store.db.tx(() => {
+          const more = applyWatched(store, plain).filter(x => !_also.includes(x));
+          if (more.length) throw new Problem(`Your plan has moved on. This would now also do something you weren't shown: ${more[0]}.`);
+        });
+        c.result = 'done'; touched.add(i); }
       catch (e) { if (!(e instanceof Problem)) throw e; c.result = 'skipped'; c.note = e.message; }
     });
     const status = touched.size === changes.length ? 'accepted' : touched.size ? 'partly accepted' : pick?.length === 0 ? 'rejected' : 'could not be applied';

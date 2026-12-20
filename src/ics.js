@@ -1,5 +1,6 @@
 // Reads and writes calendar (.ics) files: RFC 5545, the parts real calendars use.
 // "Wall" times are the local clock reading stored as if it were UTC, so day arithmetic never trips on clock changes.
+export class TooMuch extends Error { constructor() { super('That calendar is too complicated to read.'); } }
 const DAY = 864e5, WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const p2 = n => String(n).padStart(2, '0');
 const dayStr = w => { const d = new Date(w); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`; };
@@ -114,7 +115,7 @@ function expand(r, start, end, utcOf, budget) {
   let n = 0;
   if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(r.freq)) return start <= end ? [start] : [];
   for (let i = 0; i < 200000; i++) {
-    if (--budget.left < 0) throw new Error('That calendar is too complicated to read.');
+    if (--budget.left < 0) throw new TooMuch();
     const k = i * r.interval;
     let days, periodStart;
     if (r.freq === 'DAILY') {
@@ -193,6 +194,7 @@ export function parseIcs(text, from, to) {
         skip.add(t.allDay ? dayStr(t.wall) : toUtc(t.wall, t.tz, zones));
       }
       for (const w of walls) {
+        if (w + ev.len < from - 2 * DAY) continue; // well before the window: don't work out its time zone
         const utc = ev.s.allDay ? null : ev.utc(w), key = ev.s.allDay ? dayStr(w) : utc;
         if (skip.has(key) || skip.has(dayStr(w)) || moved.has(`${ev.uid}|${key}`)) continue;
         push(ev, w, utc);

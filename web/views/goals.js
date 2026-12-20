@@ -14,7 +14,7 @@ function collect(ideas, hasMain) {
   return h('section', { class: 'collect' }, h('form', { class: 'add big', onsubmit: async e => { e.preventDefault(); const f = e.target.elements, title = f.title.value.trim(); if (!title) return; const a = f.area.value; f.title.value = ''; if (!(await act('POST', '/api/goals', { title, area: a }))) f.title.value = title; } },
     icon('plus'), input({ name: 'title', placeholder: hasMain ? 'Something you want, for later' : 'Something you want. Big is fine.', 'aria-label': 'Something you want', maxlength: 200 }), select(null, S.settings.areas.map(a => [a, a]), { name: 'area', init: S.ui.area || S.settings.areas[0], 'aria-label': 'Area of life', onchange: e => { S.ui.area = e.target.value; } }), h('button', { class: 'btn' }, 'Add')),
   ideas.length > 0 && h('ul', { class: 'ideas' }, ideas.map(g => h('li', { key: g.id }, h('span', { class: 'area-tag' }, g.area), h('strong', {}, g.title), g.look_again && h('small', {}, g.look_again <= S.today ? 'Time to look again' : `Look again ${day(g.look_again)}`),
-    iconButton('x', `Remove ${g.title}`, async () => { if (await act('DELETE', `/api/goals/${g.id}`)) toast('Removed.', () => act('POST', '/api/goals', { title: g.title, area: g.area, status: g.status, look_again: g.look_again, why: g.why })); })))));
+    iconButton('x', `Remove ${g.title}`, async () => { if (await patch(g, { status: 'dropped' })) toast('Removed.', () => patch(g, { status: g.status })); })))));
 }
 
 // ---- head to head
@@ -88,7 +88,7 @@ export function goals() {
   const all = S.data.goals; if (!all) return null;
   if (S.ui.match) return match(all);
   const g = all.find(x => x.status === 'active'), ideas = all.filter(x => ['idea', 'parked'].includes(x.status)), done = all.filter(x => x.status === 'done');
-  const choose = ideas.length > 1 && button(g ? 'Choose a new one' : `Choose one of ${ideas.length}`, () => startMatch([...ideas, ...(g ? [g] : [])].slice(0, 16)), g ? 'small' : 'primary big');
+  const choose = ideas.length > 1 && button(g ? 'Choose a new one' : `Choose one of ${ideas.length}`, () => startMatch([...ideas, ...(g ? [g] : [])]), g ? 'small' : 'primary big');
   return [g ? main(g) : h('header', { class: 'top' }, h('div', {}, h('h1', {}, 'What do you want?'), h('p', { class: 'lead' }, 'Get it all out first. Then pairs go head to head until one is left.'))),
     h('section', { class: 'park' }, g && h('header', {}, h('h2', {}, 'Not now'), h('p', {}, 'Off your mind, not off the list.'), choose), collect(ideas, !!g), !g && h('div', { class: 'row' }, choose, ideas.length === 1 && button('Make this my goal', async () => { if (await act('POST', `/api/goals/${ideas[0].id}/choose`, { ids: [] })) editGoal(S.data.goals.find(x => x.id === ideas[0].id)); }, 'primary big'))),
     done.length > 0 && h('section', { class: 'park' }, h('h2', {}, 'Finished'), h('ul', { class: 'ideas won' }, done.map(x => h('li', { key: x.id }, icon('check'), h('strong', {}, x.title), button('Bring back', () => patch(x, { status: 'parked' }), 'small ghost')))))];

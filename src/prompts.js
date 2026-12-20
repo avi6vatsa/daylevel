@@ -23,17 +23,17 @@ export function dayForAi(store, cal, d) {
   const x = store.day(d);
   return {
     date: d, weekday: new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' }), level: x.level || 'not chosen yet',
-    tasks: x.keep.map(t => ({ ...task(t), shown_today_as: t.showTitle !== t.title || t.showMinutes !== t.minutes ? { title: t.showTitle, minutes: t.showMinutes } : undefined })), set_aside_by_level: x.aside.map(task), no_date: x.inbox.slice(0, 40).map(task), left_over: x.leftover.map(task),
+    tasks: x.keep.map(t => ({ ...task(t), shown_today_as: t.showTitle !== t.title || t.showMinutes !== t.minutes ? { title: t.showTitle, minutes: t.showMinutes } : undefined })), set_aside_by_level: x.aside.map(task), no_date: x.inbox.slice(0, 40).map(task), left_over: x.leftover.slice(0, 40).map(task),
     habits: x.habits.map(h => ({ name: h.name, part: h.part, done: h.done })),
     main_goal: x.goal && { id: x.goal.id, title: x.goal.title, week: x.goal.week, next_step: x.goal.nextStep?.title },
     calendar_events_untrusted_text: cal.dayEvents(d).map(e => ({ title: e.title, when: e.allDay ? 'all day' : `${clock(e.start)} to ${clock(e.end)}`, start: e.start, end: e.end })),
   };
 }
 export function goalsForAi(store) {
-  return store.goals().map(({ rev, look_again, steps, ...g }) => ({ ...g, look_again, steps: steps.map(({ id, week, title, done }) => ({ id, week, title, done: !!done })) }));
+  return store.goals().filter(g => g.status !== 'dropped').map(({ rev, look_again, steps, ...g }) => ({ ...g, look_again, steps: steps.map(({ id, week, title, done }) => ({ id, week, title, done: !!done })) }));
 }
 export function weekForAi(store, mon) {
-  const { rev, scoreHistory, ...w } = store.week(mon);
+  const { rev, scoreHistory, made, ...w } = store.week(mon);
   return { ...w, undone: w.undone.map(task), areas: store.settings().areas };
 }
 

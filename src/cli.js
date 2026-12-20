@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { APP, PORT, ROOT, home, dbFile } from './config.js';
+import { APP, PORT, ROOT, home, dbFile, planId } from './config.js';
 import { openStore } from './store.js';
+import { listBackups, restore } from './restore.js';
 
 const HELP = `${APP}: a planner that fits the day to the energy you have.
 
@@ -11,6 +12,8 @@ const HELP = `${APP}: a planner that fits the day to the energy you have.
   daylevel demo       try it with made-up data, kept apart from your own
   daylevel mcp        the connection AI apps use (they start this themselves)
   daylevel where      show where your plan is saved
+  daylevel stop       stop a planner running in the background
+  daylevel restore    list your backups, or go back to one: restore 2027-01-31
 
   --no-open           don't open the browser`;
 
@@ -25,7 +28,7 @@ export async function findRunning() {
   let info; try { info = JSON.parse(fs.readFileSync(runFile(), 'utf8')); } catch { return null; }
   return new Promise(ok => {
     const r = http.get({ host: '127.0.0.1', port: info.port, path: '/api/health', timeout: 1500 }, res => {
-      let d = ''; res.on('data', c => (d += c)); res.on('end', () => { try { ok(JSON.parse(d).app === APP ? `http://127.0.0.1:${info.port}` : null); } catch { ok(null); } });
+      let d = ''; res.on('data', c => (d += c)); res.on('end', () => { try { const h = JSON.parse(d); ok(h.app === APP && h.plan === planId() ? `http://127.0.0.1:${info.port}` : null); } catch { ok(null); } });
     });
     r.on('error', () => ok(null)); r.on('timeout', () => { r.destroy(); ok(null); });
   });
@@ -44,7 +47,7 @@ async function start(open) {
   const { createServer } = await import('./server.js');
   const store = openStore(dbFile());
   try { store.backup(path.join(home(), 'backups')); } catch (e) { console.error(`Could not make today's backup: ${e.message}`); }
-  const server = createServer(store);
+  const server = createServer(store, { backupDir: path.join(home(), 'backups') });
   const listen = port => new Promise((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', () => { server.removeListener('error', no); ok(server.address().port); }); });
   let port;
   for (let p = PORT; p < PORT + 10 && !port; p++) { try { port = await listen(p); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; } }
@@ -65,6 +68,18 @@ export async function main(args) {
   const cmd = args.find(a => !a.startsWith('-')), open = !args.includes('--no-open');
   if (args.includes('--help') || args.includes('-h') || cmd === 'help') return console.log(HELP);
   if (cmd === 'where') return console.log(home());
+  if (cmd === 'stop') {
+    if (!(await findRunning())) return console.log(`${APP} isn't running.`);
+    process.kill(JSON.parse(fs.readFileSync(runFile(), 'utf8')).pid); return console.log(`${APP} has stopped. Your plan is saved.`);
+  }
+  if (cmd === 'restore') {
+    const day = args.filter(a => !a.startsWith('-'))[1], list = listBackups(home());
+    if (!day) return console.log(list.length ? `Backups:\n${list.map(d => `  ${d}`).join('\n')}\n\nTo go back to one: daylevel restore ${list[0]}` : 'There are no backups yet.');
+    if (await findRunning()) { console.error(`${APP} is running. Stop it first with "daylevel stop".`); process.exitCode = 1; return; }
+    try { const kept = restore(home(), day); console.log(`Your plan is back to how it was on ${day}.${kept ? `\nThe plan you had until now is kept in ${kept}` : ''}`); }
+    catch (e) { console.error(e.message); process.exitCode = 1; }
+    return;
+  }
   if (cmd === 'mcp') return (await import('./mcp.js')).serve();
   if (cmd === 'demo') {
     process.env.DAYLEVEL_HOME = path.join(home(), 'demo');

@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { S, api, act, go, refresh, render, toast, dialog, closeDialog } from '../core.js';
+import { S, api, act, go, refresh, render, toast, dialog, closeDialog, keep, typed } from '../core.js';
 import { icon, button, iconButton, field, input, select, sheet, tiny, area, firstName, FILL } from '../ui.js';
 import { drag, hold } from '../drag.js';
 import { LEVELS, LEVEL_INFO, KIND_INFO, KINDS, PRIORITIES, PRIORITY_INFO, habitText } from '/shared/levels.js';
@@ -17,7 +17,13 @@ async function finish(t, done) {
   const r = await patchTask(t, { done });
   if (r && done) toast(t.kind === 'one' ? 'That was the one that mattered. Done.' : 'Done.', () => patchTask(t, { done: false }));
 }
-const moveTo = async (t, d) => { if (await patchTask(t, { date: d })) toast(d === addDays(S.today, 1) ? 'Moved to tomorrow.' : `Moved to ${fmt(d)}.`, () => patchTask(t, { date: t.date, start: t.start })); };
+async function moveTo(t, d) {
+  const r = await patchTask(t, { date: d }); if (!r) return;
+  // Only one "one thing" a day: say so if this took another task's place, and put both back on undo.
+  toast(`${d === addDays(S.today, 1) ? 'Moved to tomorrow.' : `Moved to ${fmt(d)}.`}${r.demoted?.length ? ' It is now the one thing there.' : ''}`, async () => {
+    await patchTask(t, { date: t.date, start: t.start }); for (const id of r.demoted || []) await act('PATCH', `/api/tasks/${id}`, { kind: 'one' });
+  });
+}
 const busy = (day, skip) => [...day.events.filter(e => !e.allDay), ...day.keep.filter(t => t.start != null && t.id !== skip).map(t => ({ start: t.start, end: t.start + t.showMinutes }))];
 export function placeFor(t) {
   const { day } = S.data, { dayStart, dayEnd } = S.settings;
@@ -98,21 +104,23 @@ function oneThing(day) {
 function lists(day) {
   const of = k => day.keep.filter(t => t.kind === k);
   const group = (k, name, place) => h('section', { class: `group ${k}` }, h('h3', {}, icon(k, 19), name), h('ul', {}, of(k).map(row)), quickAdd(k, place));
-  return h('div', { class: 'lists' }, h('div', { class: 'pair' }, group('health', 'Your health', 'Something good for your body'), group('person', 'Someone', 'A person to give time to')), group('todo', 'To-dos', 'Anything else'));
+  return h('div', { class: 'lists', key: 'lists' }, h('div', { class: 'pair' }, group('health', 'Your health', 'Something good for your body'), group('person', 'Someone', 'A person to give time to')), group('todo', 'To-dos', 'Anything else'));
 }
 function tray(day) {
   if (!day.aside.length) return null;
   const open = S.ui.tray ?? true;
-  return h('section', { class: 'tray' }, h('header', {}, h('h3', {}, `Set aside for a ${LEVEL_INFO[day.level].name.toLowerCase()} day`), h('p', {}, 'Nothing is lost. These come back if your level goes up.')),
+  return h('section', { class: 'tray', key: 'tray' }, h('header', {}, h('h3', {}, `Set aside for a ${LEVEL_INFO[day.level].name.toLowerCase()} day`), h('p', {}, 'Nothing is lost. These come back if your level goes up.')),
     open && h('ul', {}, day.aside.map(t => h('li', { key: t.id }, h('span', {}, t.title), button('Keep today', () => patchTask(t, { forced: true }), 'small'), button('Tomorrow', async () => { const d = addDays(S.date, 1); moveTo(t, d); }, 'small')))),
     day.aside.length > 1 && button('Move them all to tomorrow', async () => { for (const t of day.aside) await api('PATCH', `/api/tasks/${t.id}`, { date: addDays(S.date, 1) }).catch(e => toast(e.message)); refresh(); }, 'small ghost'));
 }
 function loose(day) {
-  const items = [...day.leftover.map(t => ({ ...t, from: fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) })), ...day.inbox];
-  if (!items.length) return null;
-  return h('details', { class: 'loose', key: 'loose' }, h('summary', {}, `${items.length} waiting for a day`), h('ul', {}, items.map(t => h('li', { key: t.id },
+  const recent = addDays(S.today, -14), old = day.leftover.filter(t => t.date < recent).length, left = S.ui.older ? day.leftover : day.leftover.filter(t => t.date >= recent);
+  const items = [...left.map(t => ({ ...t, from: fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) })), ...day.inbox];
+  if (!items.length && !old) return null;
+  return h('details', { class: 'loose', key: 'loose' }, h('summary', {}, `${day.leftover.length + day.inbox.length} waiting for a day`), h('ul', {}, items.map(t => h('li', { key: t.id },
     h('span', {}, t.title, t.from && h('small', {}, `from ${t.from}`)), button('Do it today', () => patchTask(t, { date: S.date }), 'small'),
-    iconButton('x', `Let go of ${t.title}`, async () => { if (await act('DELETE', `/api/tasks/${t.id}`)) toast('Let go.', () => act('POST', '/api/tasks', restore(t))); })))));
+    iconButton('x', `Let go of ${t.title}`, async () => { if (await act('DELETE', `/api/tasks/${t.id}`)) toast('Let go.', () => act('POST', '/api/tasks', restore(t))); })))),
+    old > 0 && !S.ui.older && button(`Show ${old} from more than two weeks ago`, () => { S.ui.older = true; render(); }, 'small ghost'));
 }
 const restore = t => ({ title: t.title, small: t.small, tiny: t.tiny, date: t.date, start: t.start, minutes: t.minutes, kind: t.kind, priority: t.priority, goal_id: t.goal_id, step_id: t.step_id, done: !!t.done });
 
@@ -150,10 +158,10 @@ function blockDrag(e, t) {
 }
 function stretch(e, t) {
   e.stopPropagation(); e.preventDefault();
-  const el = e.currentTarget.parentNode, y0 = e.clientY; let m = t.showMinutes; el.setPointerCapture?.(e.pointerId);
+  const grip = e.currentTarget, el = grip.parentNode, y0 = e.clientY; let m = t.showMinutes; grip.setPointerCapture?.(e.pointerId);
   const move = v => { m = Math.max(15, Math.min(1440 - t.start, Math.round((t.showMinutes + (v.clientY - y0) / PX) / 15) * 15)); el.style.height = `${m * PX - 3}px`; };
-  const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (m !== t.showMinutes) patchTask(t, { minutes: m }); };
-  el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (m !== t.showMinutes) patchTask(t, { minutes: m }); };
+  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
 }
 function nudge(e, t) {
   const step = { ArrowUp: -15, ArrowDown: 15 }[e.key]; if (!step) return; e.preventDefault();
@@ -183,7 +191,7 @@ function timeline(day) {
 const PART = { morning: 'Morning', day: 'Any time', evening: 'Evening' };
 function habits(day) {
   const set = (x, done) => act('PUT', `/api/habits/${x.id}/${S.date}`, { done });
-  return h('section', { class: 'habits' }, h('header', {}, h('h3', {}, 'Habits'), h('p', {}, 'Press and hold to finish one.'), button('Edit habits', () => editHabits(), 'small ghost')),
+  return h('section', { class: 'habits', key: 'habits' }, h('header', {}, h('h3', {}, 'Habits'), h('p', {}, 'Press and hold to finish one.'), button('Edit habits', () => editHabits(), 'small ghost')),
     !day.habits.length ? h('p', { class: 'quiet' }, 'No habits yet. Start with one that you could do on your worst day.')
       : h('div', { class: 'pebbles' }, day.habits.map(x => h('button', {
         key: x.id, type: 'button', class: `pebble ${x.done ? 'done' : ''}`, 'aria-pressed': x.done ? 'true' : 'false', 'aria-label': `${x.name}: ${habitText(x, day.level)}. ${x.done ? 'Done. Press to undo.' : 'Press and hold, or press Enter, to finish.'}`,
@@ -206,9 +214,9 @@ export function editHabits(which = null) {
 
 // ---- evening
 function evening(day) {
-  const save = k => e => { if (e.target.value.trim() !== day[k]) act('PATCH', `/api/day/${S.date}`, { [k]: e.target.value }); };
-  return h('section', { class: 'evening' }, h('header', {}, h('h3', {}, 'Close the day'), h('p', {}, 'A few words each. It feeds your Sunday review.')),
-    h('div', { class: 'cols' }, [['hardest', 'Hardest part'], ['best', 'Best part'], ['forward', 'Looking forward to']].map(([k, l]) => field(l, area({ value: day[k], onchange: save(k), maxlength: 1000 })))));
+  const url = `/api/day/${day.date}`, save = k => e => { if (e.target.value.trim() !== day[k]) keep(url, k, e.target.value); };
+  return h('section', { class: 'evening', key: `evening-${day.date}` }, h('header', {}, h('h3', {}, 'Close the day'), h('p', {}, 'A few words each. It feeds your Sunday review.')),
+    h('div', { class: 'cols' }, [['hardest', 'Hardest part'], ['best', 'Best part'], ['forward', 'Looking forward to']].map(([k, l]) => field(l, area({ value: typed(url, k, day[k]), onchange: save(k), maxlength: 1000 })))));
 }
 
 // ---- focus
@@ -235,6 +243,6 @@ export function today() {
         weekDays(monday(S.date)).map(d => { const w = week.days.find(x => x.date === d); return h('button', { key: d, type: 'button', 'data-day': d, class: `${d === S.date ? 'on' : ''} ${d === S.today ? 'is-today' : ''}`, 'aria-current': d === S.date ? 'date' : null, 'aria-label': `${fmt(d)}${w.level ? `, ${LEVEL_INFO[w.level].name}` : ''}`, onclick: () => go('today', d) }, h('span', {}, fmt(d, { weekday: 'short' })), h('b', {}, +d.slice(8)), tiny(w.level)); }), iconButton('right', 'Week after', () => go('today', addDays(S.date, 7)))),
         button([icon('suggestions', 18), 'Ask your AI'], () => askAi('day', S.date), 'ai'))),
     suggestionStrip(),
-    h('div', { class: 'board' }, h('div', { class: 'left' }, h('div', { class: 'hero' }, tank(day), oneThing(day)), lists(day), tray(day), loose(day), habits(day), evening(day)), timeline(day)),
+    h('div', { class: 'board' }, h('div', { class: 'left' }, h('div', { class: 'hero', key: 'hero' }, tank(day), oneThing(day)), lists(day), tray(day), loose(day), habits(day), evening(day)), timeline(day)),
   ];
 }

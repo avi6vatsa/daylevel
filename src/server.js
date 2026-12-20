@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP, VERSION, ROOT } from './config.js';
+import { APP, VERSION, ROOT, planId } from './config.js';
 import { Problem } from './store.js';
 import { calendarTools } from './calendars.js';
 import { exportIcs } from './ics.js';
@@ -14,14 +14,23 @@ const SAFE = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'no-store',
 };
 
-export function createServer(store, { fetcher, watchEvery = 700 } = {}) {
+/** The way in to Node that survives an update: the link on the PATH, if it leads to the Node running now. */
+function nodePath() {
+  for (const d of (process.env.PATH || '').split(path.delimiter)) {
+    const f = path.join(d, process.platform === 'win32' ? 'node.exe' : 'node');
+    try { if (path.isAbsolute(f) && fs.realpathSync(f) === fs.realpathSync(process.execPath)) return f; } catch { /* not there */ }
+  }
+  return process.execPath;
+}
+
+export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {}) {
   const cal = calendarTools(store, { fetcher });
   const viewers = new Set();
   const id = p => Number(p);
   const withEvents = d => ({ ...store.day(d), events: cal.dayEvents(d) });
 
   const routes = [
-    ['GET', /^\/api\/health$/, () => ({ app: APP, version: VERSION })],
+    ['GET', /^\/api\/health$/, () => ({ app: APP, version: VERSION, plan: planId() })],
     ['GET', /^\/api\/state$/, () => ({ today: store.today(), settings: store.settings(), suggestions: pending(store), version: VERSION })],
     ['GET', /^\/api\/day\/([\d-]+)$/, (_, d) => withEvents(d)],
     ['PATCH', /^\/api\/day\/([\d-]+)$/, (b, d) => store.setDay(d, b)],
@@ -58,7 +67,7 @@ export function createServer(store, { fetcher, watchEvery = 700 } = {}) {
     ['POST', /^\/api\/suggestions\/(\d+)\/accept$/, (b, i) => accept(store, id(i), b.pick ?? null)],
     ['POST', /^\/api\/suggestions\/(\d+)\/reject$/, (_, i) => reject(store, id(i))],
     ['GET', /^\/api\/prompt\/(day|goal|review|connected-day|connected-goal|connected-review)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
-    ['GET', /^\/api\/connect$/, () => ({ command: process.execPath, script: path.join(ROOT, 'bin', 'daylevel.js') })],
+    ['GET', /^\/api\/connect$/, () => ({ command: nodePath(), script: path.join(ROOT, 'bin', 'daylevel.js') })],
   ];
   const files = {
     '/api/blocks.ics': () => ['text/calendar; charset=utf-8', 'daylevel-blocks.ics', exportIcs(store.blocks())],
@@ -129,8 +138,9 @@ export function createServer(store, { fetcher, watchEvery = 700 } = {}) {
   let seen = version();
   const watch = setInterval(() => { try { const v = version(); if (v !== seen) { seen = v; tell(); } } catch { /* busy; next time */ } }, watchEvery);
   const refresh = setInterval(() => cal.sync(14 * 6e4).then(tell, () => {}), 15 * 6e4);
-  watch.unref(); refresh.unref();
-  server.on('close', () => { clearInterval(watch); clearInterval(refresh); for (const v of viewers) v.end(); });
+  const backups = backupDir && setInterval(() => { try { store.backup(backupDir); } catch (e) { console.error(`Could not make today's backup: ${e.message}`); } }, 20 * 6e4);
+  watch.unref(); refresh.unref(); if (backups) backups.unref();
+  server.on('close', () => { clearInterval(watch); clearInterval(refresh); if (backups) clearInterval(backups); for (const v of viewers) v.end(); });
   server.calendars = cal;
   return server;
 }

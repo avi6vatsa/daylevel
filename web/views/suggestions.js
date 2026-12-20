@@ -6,8 +6,9 @@ import { fmt, clock, length } from '/shared/dates.js';
 
 export const loadSuggestions = () => api('GET', '/api/suggestions');
 const VERB = { add_task: 'Add a task', update_task: 'Change a task', remove_task: 'Remove a task', add_idea: 'Add a goal idea', update_goal: 'Change your goal', add_step: 'Add a step', update_step: 'Change a step', remove_step: 'Remove a step', add_habit: 'Add a habit', update_week: 'Fill in your review' };
-const NAME = { title: 'Name', small: 'Smaller size', tiny: 'First two minutes', date: 'Day', start: 'Time', minutes: 'Length', kind: 'Kind', priority: 'How firm', done: 'Done', week: 'Week', finish: 'Finish line', why: 'Why', routine: 'What and when', floor: 'Floor', target: 'Target', stretch: 'Stretch', first_step: 'First two minutes', area: 'Area', status: 'Status', name: 'Name', part: 'When', full: 'Full', steady: 'Steady', rough: 'Rough', empty: 'Empty', monday: 'Week of', worked: 'What worked', didnt: "What didn't", win: 'Win', nextFocus: 'Focus', health: 'Health', person: 'Someone', hard: 'Hard hour', recharge: 'Recharge hour', setup: 'Set-up hour', owner: 'Owner hour', state: 'How it went', scores: 'Scores', goal_id: null, step_id: null, id: null, type: null, _rev: null, _before: null, result: null, note: null, forced: 'Keep today', archived: 'Stopped', look_again: 'Look again' };
-function say(k, v) {
+const NAME = { title: 'Name', small: 'Smaller size', tiny: 'First two minutes', date: 'Day', start: 'Time', minutes: 'Length', kind: 'Kind', priority: 'How firm', done: 'Done', week: 'Week', finish: 'Finish line', why: 'Why', routine: 'What and when', floor: 'Floor', target: 'Target', stretch: 'Stretch', first_step: 'First two minutes', area: 'Area', status: 'Status', name: 'Name', part: 'When', full: 'Full', steady: 'Steady', rough: 'Rough', empty: 'Empty', monday: 'Week of', worked: 'What worked', didnt: "What didn't", win: 'Win', nextFocus: 'Focus', health: 'Health', person: 'Someone', hard: 'Hard hour', recharge: 'Recharge hour', setup: 'Set-up hour', owner: 'Owner hour', state: 'How it went', scores: 'Scores', goal_id: 'Goal', step_id: 'Goal step', id: null, type: null, result: null, note: null, forced: 'Keep today', archived: 'Stopped', look_again: 'Look again' };
+function say(k, v, names) {
+  if (k === 'goal_id' || k === 'step_id') return names?.[k === 'goal_id' ? 'goal' : 'step'] || 'none';
   if (v === null || v === '') return 'nothing';
   if (k === 'start' && Number.isInteger(v) && v < 1440) return clock(v); if (k === 'minutes') return length(v); if (k === 'kind') return KIND_INFO[v]?.name || String(v); if (k === 'priority') return PRIORITY_INFO[v] || String(v);
   if (['date', 'monday', 'look_again'].includes(k) && /^\d{4}-\d\d-\d\d$/.test(v)) return fmt(v, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -16,16 +17,17 @@ function say(k, v) {
 function change(c, i, s, live) {
   const picks = (S.ui.picks ||= {}), key = `${s.id}:${i}`, on = picks[key] ?? true, b = c._before, week = c.type === 'update_week';
   const old = k => (b ? (week ? JSON.parse(b.data || '{}')[k] : b[k]) : undefined);
-  const rows = Object.entries(c).filter(([k, v]) => NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
+  const rows = Object.entries(c).filter(([k, v]) => !k.startsWith('_') && NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
   const body = [h('span', { class: 'verb' }, VERB[c.type] || c.type, week && `, week of ${say('monday', c.monday)}`), h('strong', {}, b?.title || c.title || c.name || ''),
-    h('ul', {}, rows.map(([k, v]) => h('li', {}, `${NAME[k] || k}: `, b && old(k) !== undefined && old(k) !== null && old(k) !== '' && [h('s', {}, say(k, old(k))), ' '], h('b', {}, say(k, v)))))];
+    h('ul', {}, rows.map(([k, v]) => h('li', {}, `${NAME[k] || k}: `, b && old(k) !== undefined && old(k) !== null && old(k) !== '' && [!k.endsWith('_id') && h('s', {}, say(k, old(k))), ' '], h('b', {}, say(k, v, c._names)))), c._names?.goal && !('goal_id' in c) && h('li', {}, 'Goal: ', h('b', {}, c._names.goal))),
+    c._also?.length > 0 && h('p', { class: 'also' }, h('b', {}, 'Also: '), c._also.join('. '), '.')];
   if (!live) return h('li', { class: `change ${c.result || ''}` }, body, c.note && h('p', { class: 'hint' }, c.note), c.result && c.result !== 'done' && !c.note && h('p', { class: 'hint' }, 'Left out'));
   return h('li', { key }, h('label', { class: `change ${on ? '' : 'off'}` }, h('input', { type: 'checkbox', checked: on, onchange: e => { picks[key] = e.target.checked; render(); } }), h('span', { class: 'change-in' }, body)));
 }
 async function take(s) {
   const picks = S.ui.picks || {}, pick = s.changes.map((_, i) => i).filter(i => picks[`${s.id}:${i}`] ?? true);
   const r = await act('POST', `/api/suggestions/${s.id}/accept`, pick.length === s.changes.length ? {} : { pick });
-  if (r) toast(r.skipped.length ? `${r.done} added. ${r.skipped.length} skipped: ${r.skipped[0]}` : `${r.done} ${r.done === 1 ? 'change' : 'changes'} made.`);
+  if (r) toast(r.skipped.length ? `${r.done} ${r.done === 1 ? 'change' : 'changes'} made. ${r.skipped.length} skipped: ${r.skipped[0]}` : `${r.done} ${r.done === 1 ? 'change' : 'changes'} made.`);
 }
 function card(s) {
   const n = s.changes.filter((_, i) => S.ui.picks?.[`${s.id}:${i}`] ?? true).length;

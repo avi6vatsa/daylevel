@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { parseIcs } from './ics.js';
+import { parseIcs, TooMuch } from './ics.js';
 import { Problem } from './store.js';
 import { toDate, addDays } from '../shared/dates.js';
 
@@ -54,7 +54,7 @@ export async function fetchCalendar(link, fetcher = fetch) {
 
 export function calendarTools(store, { fetcher = fetch } = {}) {
   const cache = new Map();
-  const check = raw => { try { parseIcs(raw, Date.now(), Date.now() + 864e5); } catch { throw new Problem("That link opens a web page, not a calendar. In Google Calendar, use the one called 'Secret address in iCal format'."); } };
+  const check = raw => { try { parseIcs(raw, Date.now(), Date.now() + 864e5); } catch (e) { if (e instanceof TooMuch) throw new Problem(e.message); throw new Problem("That link opens a web page, not a calendar. In Google Calendar, use the one called 'Secret address in iCal format'."); } };
   const list = () => store.all('SELECT id,name,url,color,synced,error,hidden FROM calendars ORDER BY id').map(({ url, ...c }) => ({ ...c, host: url ? new URL(url).hostname : null }));
 
   async function add({ name, url, raw }) {
@@ -90,7 +90,7 @@ export function calendarTools(store, { fetcher = fetch } = {}) {
       if (cache.size > 60) cache.clear();
       const [y, m] = month.split('-').map(Number);
       let ev = [];
-      try { ev = parseIcs(store.one('SELECT raw FROM calendars WHERE id=?', cal.id).raw, new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()); } catch { /* shown as a sync problem in Settings */ }
+      try { ev = parseIcs(store.one('SELECT raw FROM calendars WHERE id=?', cal.id).raw, new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()); } catch (e) { if (!(e instanceof TooMuch)) console.error(e); store.run('UPDATE calendars SET error=? WHERE id=?', 'Part of this calendar could not be read.', cal.id); }
       cache.set(key, ev);
     }
     return cache.get(key);

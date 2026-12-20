@@ -77,11 +77,12 @@ export function openStore(file, { now = () => new Date() } = {}) {
 
   // ---- tasks
   function settleTask(t, data) {
-    if (t.date && t.kind === 'one') run(`UPDATE tasks SET kind='todo', rev=rev+1 WHERE date=? AND kind='one' AND id<>?`, t.date, t.id);
+    const demoted = t.date && t.kind === 'one' ? all(`SELECT id FROM tasks WHERE date=? AND kind='one' AND id<>?`, t.date, t.id).map(x => x.id) : [];
+    for (const id of demoted) change('tasks', id, { kind: 'todo' });
     if (t.start != null && t.start + t.minutes > 1440) t = change('tasks', t.id, { start: 1440 - t.minutes });
     if (t.start != null && !t.date) t = change('tasks', t.id, { start: null });
     if ('done' in data && t.step_id) run('UPDATE steps SET done=?, rev=rev+1 WHERE id=? AND done<>?', t.done, t.step_id, t.done);
-    return t;
+    return { ...t, demoted };
   }
   function checkLinks(d) {
     if (d.goal_id) get('goals', d.goal_id);
@@ -145,7 +146,7 @@ export function openStore(file, { now = () => new Date() } = {}) {
     return {
       ...row, ...shapeDay(tasks, row.level), habits: habits(d),
       inbox: all('SELECT * FROM tasks WHERE date IS NULL AND done=0 ORDER BY id DESC'),
-      leftover: d === now_() ? all('SELECT * FROM tasks WHERE date<? AND date>=? AND done=0 ORDER BY date DESC, id', d, addDays(d, -14)) : [],
+      leftover: d === now_() ? all('SELECT * FROM tasks WHERE date<? AND done=0 ORDER BY date DESC, id', d) : [],
       goal: g && { ...g, week, nextStep: steps(g.id).find(s => !s.done && s.week <= Math.max(1, week) && !tasks.some(t => t.step_id === s.id)) || null },
     };
   }
@@ -231,7 +232,7 @@ export function openStore(file, { now = () => new Date() } = {}) {
   });
   /** Turn the plan for next week into tasks. Safe to run again: it updates what it made, and leaves finished tasks alone. */
   const finishReview = mon => db.tx(() => {
-    const w = weekRow(mon), next = addDays(mon, 7), g = activeGoal();
+    const w = weekRow(mon), made = { ...w.made }, next = addDays(mon, 7), g = activeGoal();
     const plan = [
       ['focus', w.nextFocus, { date: next, kind: 'one', minutes: 60, goal_id: g?.id ?? null, small: g?.floor || '', tiny: g?.first_step || '' }],
       ['health', w.health, { date: addDays(next, 1), kind: 'health', minutes: 45 }],
@@ -243,21 +244,25 @@ export function openStore(file, { now = () => new Date() } = {}) {
     ];
     for (const [slot, title, extra] of plan) {
       const origin = `review:${mon}:${slot}`, had = one('SELECT * FROM tasks WHERE origin=?', origin);
-      if (!title) { if (had && !had.done) run('DELETE FROM tasks WHERE id=?', had.id); continue; }
-      const t = title.slice(0, 200);
-      if (had) { if (!had.done && had.title !== t) updateTask(had.id, { title: t }); }
-      else if (!one('SELECT id FROM tasks WHERE date=? AND title=? COLLATE NOCASE', extra.date, t)) {
-        if (extra.kind === 'one' && one(`SELECT id FROM tasks WHERE date=? AND kind='one'`, extra.date)) extra.kind = 'todo';
-        addTask({ title: t, ...extra }, origin);
+      // Only touch a task that is still as the review left it. Renamed, finished or deleted ones belong to the person.
+      const untouched = had && !had.done && had.title === made[slot];
+      if (!title) { if (untouched) run('DELETE FROM tasks WHERE id=?', had.id); delete made[slot]; continue; }
+      const t = title.slice(0, 200), again = made[slot] === t; made[slot] = t;
+      if (had) { if (untouched && !again) updateTask(had.id, { title: t }); }
+      else if (again) continue;
+      else {
+        const same = one('SELECT * FROM tasks WHERE date=? AND title=? COLLATE NOCASE', extra.date, t);
+        if (!same) addTask({ title: t, ...extra }, origin); else if (slot === 'focus' && same.kind !== 'one') updateTask(same.id, { kind: 'one' });
       }
     }
-    run('INSERT INTO weeks (monday,finished) VALUES (?,1) ON CONFLICT(monday) DO UPDATE SET finished=1, rev=rev+1', mon);
+    const { monday: _m, finished: _f, rev: _r, ...data } = w;
+    run('INSERT INTO weeks (monday,finished,data) VALUES (?,1,?) ON CONFLICT(monday) DO UPDATE SET finished=1, data=excluded.data, rev=rev+1', mon, JSON.stringify({ ...data, made }));
     return { next };
   });
 
   // ---- settings
   const settings = () => ({ ...DEFAULT_SETTINGS, ...JSON.parse(one(`SELECT value FROM meta WHERE key='settings'`)?.value || '{}') });
-  const saveSettings = input => {
+  const saveSettings = input => db.tx(() => {
     const s = settings();
     for (const [k, v] of Object.entries(input)) {
       if (k === 'name') s.name = text(40)(v, k);
@@ -268,12 +273,22 @@ export function openStore(file, { now = () => new Date() } = {}) {
         if (!Array.isArray(v) || v.length < 3 || v.length > 8) throw new Problem('Use between three and eight areas.');
         const a = v.map(x => needed(60)(x, 'area'));
         if (new Set(a).size !== a.length) throw new Problem('Two areas have the same name.');
+        if (a.length === s.areas.length) s.areas.forEach((was, i) => { if (a[i] !== was && !a.includes(was) && !s.areas.includes(a[i])) renameArea(was, a[i]); });
         s.areas = a;
       } else throw new Problem(`There is no "${k}" setting.`);
     }
     run(`INSERT INTO meta VALUES ('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, JSON.stringify(s));
     return s;
-  };
+  });
+  /** A renamed area keeps its past scores and its goals. */
+  function renameArea(from, to) {
+    run('UPDATE goals SET area=? WHERE area=?', to, from);
+    for (const w of all('SELECT monday, data FROM weeks')) {
+      const d = JSON.parse(w.data); if (d.scores?.[from] === undefined) continue;
+      d.scores[to] = d.scores[from]; delete d.scores[from];
+      run('UPDATE weeks SET data=? WHERE monday=?', JSON.stringify(d), w.monday);
+    }
+  }
 
   /** One backup per day, the last 14 kept. */
   function backup(dir) {

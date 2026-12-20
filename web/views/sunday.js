@@ -1,5 +1,6 @@
 import { h } from '../dom.js';
-import { S, api, act, go, refresh, render, toast } from '../core.js';
+import { S, api, act, go, refresh, render, toast, keep, typed } from '../core.js';
+import { readNumber } from '/shared/numbers.js';
 import { icon, button, iconButton, field, input, tiny, area, line } from '../ui.js';
 import { LEVEL_INFO, LEVELS } from '/shared/levels.js';
 import { addDays, monday, fmt, toDate } from '/shared/dates.js';
@@ -9,20 +10,22 @@ import { askAi } from './suggestions.js';
 const usual = t => { const m = monday(t), d = toDate(t).getDay(); return d >= 1 && d <= 3 ? addDays(m, -7) : m; };
 export async function loadSunday() { S.ui.week ||= usual(S.today); return { week: await api('GET', `/api/week/${S.ui.week}`) }; }
 const save = d => act('PATCH', `/api/week/${S.ui.week}`, d);
-const saver = (w, k) => e => { if (e.target.value.trim() !== (w[k] || '')) save({ [k]: e.target.value }); };
+const url = w => `/api/week/${w.monday}`;
+const saver = (w, k) => e => { if (e.target.value.trim() !== (w[k] || '')) keep(url(w), k, e.target.value); };
+const val = (w, k) => typed(url(w), k, w[k] || '');
 const d = x => fmt(x, { day: 'numeric', month: 'long' });
 
 function happened(w) {
   const done = w.days.reduce((a, x) => a + x.done, 0), ones = w.days.filter(x => x.oneDone).length, hab = w.days.reduce((a, x) => a + x.habits, 0), seen = LEVELS.map(l => [l, w.days.filter(x => x.level === l).length]).filter(x => x[1]);
   return [h('h2', {}, 'The week as it happened'), h('ol', { class: 'seven' }, w.days.map(x => h('li', { key: x.date }, h('span', {}, fmt(x.date, { weekday: 'short' })), tiny(x.level, x.level ? LEVEL_INFO[x.level].name : 'Level not chosen'), h('b', {}, x.date > S.today ? '' : x.oneDone ? 'One thing done' : x.hasOne ? 'One thing missed' : 'No one thing'), h('small', {}, x.total ? `${x.done} of ${x.total} tasks` : 'No tasks')))),
     h('p', { class: 'sum' }, `You finished your one thing on ${ones} ${ones === 1 ? 'day' : 'days'}, ${done} ${done === 1 ? 'task' : 'tasks'} in all, and ${hab} habit${hab === 1 ? '' : 's'}.`, seen.length ? ` Your days: ${seen.map(([l, n]) => `${n} ${LEVEL_INFO[l].name.toLowerCase()}`).join(', ')}.` : ''),
-    w.undone.length > 0 && h('div', { class: 'undone' }, h('h3', {}, `${w.undone.length} not done`), h('ul', {}, w.undone.map(t => h('li', { key: t.id }, h('span', {}, t.title), button('Next week', () => act('PATCH', `/api/tasks/${t.id}`, { date: addDays(w.monday, 7) }), 'small'), button('Someday', () => act('PATCH', `/api/tasks/${t.id}`, { date: null }), 'small'), button('Let go', async () => { if (await act('DELETE', `/api/tasks/${t.id}`)) toast('Let go.', () => act('POST', '/api/tasks', { title: t.title, date: t.date, kind: t.kind, priority: t.priority, minutes: t.minutes, small: t.small, tiny: t.tiny, goal_id: t.goal_id, step_id: t.step_id })); }, 'small ghost')))))];
+    w.undone.length > 0 && h('div', { class: 'undone' }, h('h3', {}, `${w.undone.length} not done`), h('ul', {}, w.undone.map(t => h('li', { key: t.id }, h('span', {}, t.title), button('Next week', () => act('PATCH', `/api/tasks/${t.id}`, { date: addDays(w.monday, 7), ...(t.kind === 'one' ? { kind: 'todo' } : {}) }), 'small'), button('Someday', () => act('PATCH', `/api/tasks/${t.id}`, { date: null }), 'small'), button('Let go', async () => { if (await act('DELETE', `/api/tasks/${t.id}`)) toast('Let go.', () => act('POST', '/api/tasks', { title: t.title, date: t.date, kind: t.kind, priority: t.priority, minutes: t.minutes, small: t.small, tiny: t.tiny, goal_id: t.goal_id, step_id: t.step_id })); }, 'small ghost')))))];
 }
 function said(w) {
   const bests = w.days.filter(x => x.best);
   return [h('h2', {}, 'What does it tell you?'), bests.length > 0 && h('div', { class: 'bests' }, h('h3', {}, 'Your best parts'), h('ul', {}, bests.map(x => h('li', {}, h('span', {}, fmt(x.date, { weekday: 'short' })), x.best)))),
     w.goal && h('fieldset', { class: 'state' }, h('legend', {}, `"${w.goal.title}" this week`), [['done', 'Done'], ['moving', 'Moving'], ['stuck', 'Stuck']].map(([v, t]) => h('button', { type: 'button', class: `btn ${w.state === v ? 'primary' : ''}`, 'aria-pressed': w.state === v ? 'true' : 'false', onclick: () => save({ state: w.state === v ? null : v }) }, t)), w.state === 'stuck' && h('p', { class: 'hint' }, 'Stuck usually means the next step is too big or too vague. Make it something you could start in two minutes.')),
-    h('div', { class: 'cols' }, [['worked', 'What worked'], ['didnt', "What didn't"], ['win', 'One win, any size']].map(([k, l]) => field(l, area({ value: w[k] || '', rows: 3, onchange: saver(w, k), maxlength: 2000 }))))];
+    h('div', { class: 'cols' }, [['worked', 'What worked'], ['didnt', "What didn't"], ['win', 'One win, any size']].map(([k, l]) => field(l, area({ value: val(w, k), rows: 3, onchange: saver(w, k), maxlength: 2000 }))))];
 }
 function wheel(w) {
   const areas = S.settings.areas, n = areas.length, sc = w.scores || {}, last = w.scoreHistory.filter(x => x.monday < w.monday).at(-1)?.scores || {};
@@ -38,16 +41,16 @@ function numbers(w) {
   const weeks = Array.from({ length: 13 }, (_, i) => addDays(w.monday, (i - 12) * 7));
   const set = (m, v) => act('PUT', `/api/measures/${m.id}/${w.monday}`, { value: v });
   return [h('h2', {}, 'Your numbers'), h('p', { class: 'hint' }, 'Up to four. An empty box means not logged, never zero.'),
-    h('div', { class: 'measures' }, w.measures.map(m => { const v = m.readings.find(r => r.monday === w.monday)?.value; return h('div', { key: m.id, class: 'measure' }, h('header', {}, h('h3', {}, m.name), iconButton('x', `Stop tracking ${m.name}`, () => { if (confirm(`Stop tracking "${m.name}"? Its past numbers stay in your data.`)) act('DELETE', `/api/measures/${m.id}`); })), h('label', {}, input({ value: v ?? '', inputmode: 'decimal', placeholder: 'Not logged', 'aria-label': m.name, onchange: e => { const t = e.target.value.trim().replace(/,/g, ''); if (t === '') set(m, null); else if (Number.isFinite(+t)) set(m, +t); else { toast('Type a number, or leave it empty.'); e.target.value = v ?? ''; } } }), m.unit), line(m.readings, weeks, m.unit, m.name)); }),
+    h('div', { class: 'measures' }, w.measures.map(m => { const v = m.readings.find(r => r.monday === w.monday)?.value; return h('div', { key: m.id, class: 'measure' }, h('header', {}, h('h3', {}, m.name), iconButton('x', `Stop tracking ${m.name}`, () => { if (confirm(`Stop tracking "${m.name}"? Its past numbers stay in your data.`)) act('DELETE', `/api/measures/${m.id}`); })), h('label', {}, input({ value: v ?? '', inputmode: 'decimal', placeholder: 'Not logged', 'aria-label': m.name, onchange: e => { const t = e.target.value.trim(), n = readNumber(t); if (t === '') set(m, null); else if (n !== null) set(m, n); else { toast('Type a number, or leave it empty.'); e.target.value = v ?? ''; } } }), m.unit), line(m.readings, weeks, m.unit, m.name)); }),
       w.measures.length < 4 && h('form', { class: 'measure new', key: 'new', onsubmit: async e => { e.preventDefault(); const f = e.target.elements; if (await act('POST', '/api/measures', { name: f.name.value, unit: f.unit.value })) e.target.reset(); } }, h('h3', {}, 'Track something'), input({ name: 'name', placeholder: 'Walks, pages, hours slept', 'aria-label': 'What to track', maxlength: 60 }), input({ name: 'unit', placeholder: 'Unit, if any', 'aria-label': 'Unit', maxlength: 12 }), h('button', { class: 'btn' }, 'Add')))];
 }
 const HOURS = [['hard', 'A hard hour', 'The thing you keep putting off', 'Tuesday 9 am'], ['recharge', 'A recharge hour', 'What fills you back up', 'Thursday 6 pm'], ['setup', 'A set-up hour', 'Make next week easier', 'Friday 4 pm'], ['owner', 'An owner hour', 'Step back and look at your life from above', 'Saturday 10 am']];
 function next(w) {
   const st = w.goal?.nextSteps || [];
-  return [h('h2', {}, `Next week, from ${d(addDays(w.monday, 7))}`), field('The one thing', input({ value: w.nextFocus || '', maxlength: 200, placeholder: 'If only one thing moves, which one?', onchange: saver(w, 'nextFocus') })),
+  return [h('h2', {}, `Next week, from ${d(addDays(w.monday, 7))}`), field('The one thing', input({ value: val(w, 'nextFocus'), maxlength: 200, placeholder: 'If only one thing moves, which one?', onchange: saver(w, 'nextFocus') })),
     st.length > 0 && h('div', { class: 'chips' }, h('span', {}, 'From your goal:'), st.slice(0, 5).map(s => h('button', { key: s.id, type: 'button', class: `btn small ${w.nextFocus === s.title ? 'primary' : ''}`, onclick: () => save({ nextFocus: s.title }) }, s.title))),
-    h('div', { class: 'cols' }, field('For your body', input({ value: w.health || '', maxlength: 200, placeholder: 'A walk, a class, a proper dinner', onchange: saver(w, 'health') })), field('Someone to make time for', input({ value: w.person || '', maxlength: 200, placeholder: 'Who, and doing what?', onchange: saver(w, 'person') }))),
-    h('h3', {}, 'Four booked hours'), h('p', { class: 'hint' }, 'All optional. They go on the day, and you can drag them somewhere better.'), h('div', { class: 'grid2' }, HOURS.map(([k, l, p, t]) => field(`${l}, ${t}`, input({ value: w[k] || '', maxlength: 200, placeholder: p, onchange: saver(w, k) }))))];
+    h('div', { class: 'cols' }, field('For your body', input({ value: val(w, 'health'), maxlength: 200, placeholder: 'A walk, a class, a proper dinner', onchange: saver(w, 'health') })), field('Someone to make time for', input({ value: val(w, 'person'), maxlength: 200, placeholder: 'Who, and doing what?', onchange: saver(w, 'person') }))),
+    h('h3', {}, 'Four booked hours'), h('p', { class: 'hint' }, 'All optional. They go on the day, and you can drag them somewhere better.'), h('div', { class: 'grid2' }, HOURS.map(([k, l, p, t]) => field(`${l}, ${t}`, input({ value: val(w, k), maxlength: 200, placeholder: p, onchange: saver(w, k) }))))];
 }
 
 const STEPS = [['Look', happened], ['Say', said], ['Score', wheel], ['Count', numbers], ['Plan', next]];
@@ -58,6 +61,6 @@ export function sunday() {
   const done = async () => { document.activeElement?.blur(); await new Promise(r => setTimeout(r, 60)); const r = await act('POST', `/api/week/${S.ui.week}/finish`, {}); if (r) { await go('today', r.next); toast("That's the week closed. Here's Monday."); } };
   return [h('header', { class: 'top' }, h('div', {}, h('p', { class: 'hi' }, w.finished ? 'Reviewed' : 'Sunday review'), h('h1', { class: 'range' }, iconButton('left', 'Week before', () => shift(-1)), `${d(w.monday)} to ${d(addDays(w.monday, 6))}`, iconButton('right', 'Week after', () => shift(1), { disabled: addDays(w.monday, 7) > S.today }))), button([icon('suggestions', 18), 'Ask your AI'], () => askAi('review', w.monday), 'ai')),
     h('ol', { class: 'stepper' }, STEPS.map(([t], i) => h('li', { key: t }, h('button', { type: 'button', class: i === at ? 'on' : i < at ? 'past' : '', 'aria-current': i === at ? 'step' : null, onclick: () => to(i) }, h('i', {}, i + 1), t)))),
-    h('section', { class: `review s${at}`, key: `step${at}` }, STEPS[at][1](w)),
+    h('section', { class: `review s${at}`, key: `step${at}-${w.monday}` }, STEPS[at][1](w)),
     h('footer', { class: 'review-foot' }, at > 0 && button('Back', () => to(at - 1), 'ghost'), h('span', { class: 'gap' }), at < 4 ? button('Next', () => to(at + 1), 'primary big') : button(w.finished ? 'Update next week' : 'Close the week', done, 'primary big'))];
 }
