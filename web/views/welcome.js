@@ -8,7 +8,7 @@ export function welcome() {
     try {
       if (v('one')) await api('POST', '/api/tasks', { title: v('one'), date: S.today, kind: 'one', minutes: 60 });
       if (v('habit')) await api('POST', '/api/habits', { name: v('habit') });
-      if (v('goal')) await api('POST', '/api/goals', { title: v('goal'), area: S.settings.areas[0] });
+      if (v('goal')) await api('POST', '/api/goals', { title: v('goal') });
     } catch (x) { return toast(x.message); }
     if (await act('PATCH', '/api/settings', { name: v('name'), setup: true })) go('today', S.today);
   };

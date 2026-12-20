@@ -38,7 +38,7 @@ function tank(day) {
   const pick = level => act('PATCH', `/api/day/${S.date}`, { level });
   return h('section', { class: 'tank-card', 'aria-label': 'How much you have today' },
     h('div', { class: 'tank', 'aria-hidden': 'true', onclick: e => { const b = e.currentTarget.getBoundingClientRect(); pick(LEVELS[Math.max(0, Math.min(3, Math.floor(((e.clientY - b.top) / b.height) * 4)))]); } },
-      h('div', { class: 'liquid', style: { transform: `translateY(${100 - FILL[at || 'none']}%)` } }, h('svg', { viewBox: '0 0 240 400', preserveAspectRatio: 'none' }, h('path', { d: WAVE, class: 'w2' }), h('path', { d: WAVE, class: 'w1' }))),
+      h('div', { class: 'liquid', style: { transform: `translateY(${at ? 100 - FILL[at] : 106}%)` } }, h('svg', { viewBox: '0 0 240 400', preserveAspectRatio: 'none' }, h('path', { d: WAVE, class: 'w2' }), h('path', { d: WAVE, class: 'w1' }))),
       h('span', { class: 'shine' })),
     h('fieldset', { class: 'levels' }, h('legend', {}, at ? info.name : 'How much is in the tank?'),
       h('p', { class: 'tank-line' }, at ? info.line : 'Choose what you really have. The day changes to fit.'),
