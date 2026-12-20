@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openStore } from '../src/store.js';
+import { createServer } from '../src/server.js';
+import { checkLink } from '../src/calendars.js';
+
+const ICS = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20270105T100000Z\r\nDTEND:20270105T110000Z\r\nSUMMARY:<b>Dentist</b>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+async function up(t, fetcher) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-')), file = path.join(dir, 'a.db');
+  const store = openStore(file), server = createServer(store, { fetcher, watchEvery: 30 });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  t.after(() => { server.close(); server.closeAllConnections(); store.close(); fs.rmSync(dir, { recursive: true }); });
+  const call = (method, p, body, headers = {}) => new Promise((ok, no) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers } }, res => {
+      let d = ''; res.on('data', c => (d += c)); res.on('end', () => { let j; try { j = JSON.parse(d); } catch { j = d; } ok({ status: res.statusCode, body: j, headers: res.headers }); });
+    });
+    r.on('error', no); r.end(body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body));
+  });
+  return { call, port, file, store };
+}
+
+test('add, change and read back', async t => {
+  const { call } = await up(t);
+  const a = await call('POST', '/api/tasks', { title: 'Write', date: '2027-01-05' });
+  assert.equal(a.status, 200);
+  await call('PATCH', `/api/tasks/${a.body.id}`, { start: 540 });
+  assert.equal((await call('GET', '/api/day/2027-01-05')).body.keep[0].start, 540);
+  const bad = await call('POST', '/api/tasks', { title: '' });
+  assert.equal(bad.status, 400); assert.match(bad.body.error, /empty/);
+  assert.equal((await call('GET', '/api/day/2027-13-45')).status, 400);
+});
+test('other websites are refused', async t => {
+  const { call, port } = await up(t);
+  assert.equal((await call('GET', '/api/state', undefined, { host: 'evil.example' })).status, 403);
+  assert.equal((await call('GET', '/api/state', undefined, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call('GET', '/api/blocks.ics', undefined, { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })).status, 403);
+  assert.equal((await call('POST', '/api/tasks', { title: 'x' }, { origin: 'null' })).status, 403);
+  assert.equal((await call('POST', '/api/tasks', '{"title":"x"}', { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await call('GET', '/api/state', undefined, { origin: `http://127.0.0.1:${port}` })).status, 200);
+});
+test('only the app\'s own files are served', async t => {
+  const { call } = await up(t);
+  for (const p of ['/../package.json', '/%2e%2e/package.json', '/shared/../package.json', '/shared/%2e%2e%2fsrc/store.js', '/..%2fsrc%2fstore.js', '/shared/..%2fshared-secret.js', '/%E0%A4%A'])
+    assert.notEqual((await call('GET', p)).status, 200, p);
+  assert.equal((await call('GET', '/shared/levels.js')).status, 200);
+});
+test('calendar links stay secret, and events arrive as plain text', async t => {
+  const { call } = await up(t, async () => new Response(ICS));
+  const r = await call('POST', '/api/calendars', { name: 'Home', url: 'webcal://cal.example/private-abc123/basic.ics' });
+  assert.equal(r.status, 200); assert.equal(r.body[0].host, 'cal.example');
+  for (const p of ['/api/calendars', '/api/state', '/api/export.json', '/api/day/2027-01-05', '/api/prompt/day/2027-01-05']) {
+    assert.ok(!JSON.stringify((await call('GET', p)).body).includes('abc123'), p);
+  }
+  assert.equal((await call('GET', '/api/day/2027-01-05')).body.events[0].title, '<b>Dentist</b>');
+});
+test('a calendar that stops working keeps its last events and says so', async t => {
+  let ok = true;
+  const { call } = await up(t, async () => (ok ? new Response(ICS) : new Response('', { status: 404 })));
+  await call('POST', '/api/calendars', { name: 'Home', url: 'https://cal.example/a.ics' });
+  ok = false;
+  assert.match((await call('POST', '/api/calendars/sync', {})).body[0].error, /didn't work/);
+  assert.equal((await call('GET', '/api/day/2027-01-05')).body.events.length, 1);
+});
+test('wrong links are explained', async t => {
+  const { call } = await up(t, async () => new Response('<html>Sign in</html>'));
+  assert.match((await call('POST', '/api/calendars', { url: 'https://calendar.example/x' })).body.error, /web page, not a calendar/);
+  assert.throws(() => checkLink('http://a.example/x.ics'), /https/); assert.throws(() => checkLink('hello'), /link/); assert.throws(() => checkLink('file:///etc/passwd'), /https/);
+});
+test('a redirect to an unsafe address is not followed', async t => {
+  const { call } = await up(t, async () => new Response('', { status: 302, headers: { location: 'http://127.0.0.1/x' } }));
+  assert.match((await call('POST', '/api/calendars', { url: 'https://a.example/x' })).body.error, /https/);
+});
+test('the page hears about changes made by another program', async t => {
+  const { port, file } = await up(t);
+  const heard = new Promise(ok => http.get({ host: '127.0.0.1', port, path: '/api/live' }, r => r.on('data', d => String(d).includes('changed') && ok(true))));
+  await new Promise(r => setTimeout(r, 80));
+  const other = openStore(file); other.addTask({ title: 'From elsewhere' }); other.close();
+  assert.equal(await Promise.race([heard, new Promise(r => setTimeout(() => r(false), 2000))]), true);
+});
+test('an answer pasted from a chat becomes a suggestion', async t => {
+  const { call } = await up(t);
+  const text = 'Sure! Here is a plan {nice}.\n```json\n{"summary":"Plan","changes":[{"type":"add_task","title":"Walk","date":"2027-01-05"}]}\n```\nEnjoy';
+  assert.equal((await call('POST', '/api/suggestions/paste', { text })).status, 200);
+  assert.equal((await call('GET', '/api/state')).body.suggestions[0].changes[0].title, 'Walk');
+  assert.match((await call('POST', '/api/suggestions/paste', { text: 'no json' })).body.error, /couldn't find/);
+});

@@ -52,17 +52,23 @@ function viaIntl(f, wall) {
   return wall - before;
 }
 const readOffset = s => { const m = /^([+-])(\d\d)(\d\d)(\d\d)?$/.exec(s || ''); return m ? (m[1] === '-' ? -1 : 1) * ((+m[2] * 60 + +m[3]) * 60 + +(m[4] || 0)) * 1000 : 0; };
-function viaRules(zone, wall) {
-  let best = null, first = null;
-  for (const o of zone.kids) {
+/** All of a zone's clock changes, worked out once per file. */
+function zoneChanges(zone, horizon, budget) {
+  const list = [];
+  for (const o of zone.kids.slice(0, 200)) {
     const s = readTime(prop(o, 'DTSTART')?.value || ''); if (!s) continue;
-    const rule = prop(o, 'RRULE'), to = readOffset(prop(o, 'TZOFFSETTO')?.value), from = readOffset(prop(o, 'TZOFFSETFROM')?.value);
-    if (!first || s.wall < first.wall) first = { wall: s.wall, off: from };
-    const starts = rule ? expand(readRule(rule.value), s.wall, wall, u => u - from) : [s.wall];
+    const rule = prop(o, 'RRULE'), off = readOffset(prop(o, 'TZOFFSETTO')?.value), from = readOffset(prop(o, 'TZOFFSETFROM')?.value);
+    const starts = rule ? expand(readRule(rule.value), s.wall, horizon, u => u - from, budget) : [s.wall];
     for (const r of props(o, 'RDATE')) for (const v of r.value.split(',')) { const t = readTime(v); if (t) starts.push(t.wall); }
-    for (const w of starts) if (w <= wall && (!best || w > best.wall)) best = { wall: w, off: to };
+    for (const wall of starts) list.push({ wall, off, from });
   }
-  return wall - (best || first || { off: 0 }).off;
+  return list.sort((x, y) => x.wall - y.wall);
+}
+function viaRules(changes, wall) {
+  if (!changes.length) return wall;
+  let lo = 0, hi = changes.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (changes[mid].wall <= wall) lo = mid + 1; else hi = mid; }
+  return wall - (lo ? changes[lo - 1].off : changes[0].from);
 }
 function localWall(wall) { const d = new Date(wall); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).getTime(); }
 function toUtc(wall, tz, zones) {
@@ -70,7 +76,7 @@ function toUtc(wall, tz, zones) {
   if (!tz) return localWall(wall);
   const clean = tz.replace(/^\//, ''), known = formatter(clean) || formatter(clean.split('/').slice(-2).join('/'));
   if (known) return viaIntl(known, wall);
-  return zones.has(tz) ? viaRules(zones.get(tz), wall) : localWall(wall);
+  return zones.has(tz) ? viaRules(zones.changes(tz), wall) : localWall(wall);
 }
 
 // ---- repeats
@@ -101,13 +107,14 @@ function monthDays(y, m, r, fallbackDay) {
   return [...(set || (fallbackDay <= len ? [Date.UTC(y, m, fallbackDay)] : []))];
 }
 /** Every start (wall time) up to `end`. */
-function expand(r, start, end, utcOf) {
+function expand(r, start, end, utcOf, budget) {
   const s = new Date(start), clock = start - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()), day0 = start - clock;
   const y0 = s.getUTCFullYear(), m0 = s.getUTCMonth(), dom = s.getUTCDate(), dow = s.getUTCDay();
   const out = [];
   let n = 0;
   if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(r.freq)) return start <= end ? [start] : [];
   for (let i = 0; i < 200000; i++) {
+    if (--budget.left < 0) throw new Error('That calendar is too complicated to read.');
     const k = i * r.interval;
     let days, periodStart;
     if (r.freq === 'DAILY') {
@@ -150,9 +157,10 @@ function readDuration(v) {
 export function parseIcs(text, from, to) {
   const root = readTree(text), cals = root.kids.filter(c => c.name === 'VCALENDAR');
   if (!cals.length) throw new Error("That isn't a calendar file.");
-  const out = [];
+  const out = [], budget = { left: 1e6 };
   for (const cal of cals) {
-    const zones = new Map(cal.kids.filter(c => c.name === 'VTIMEZONE').map(z => [prop(z, 'TZID')?.value.trim(), z]));
+    const zones = new Map(cal.kids.filter(c => c.name === 'VTIMEZONE').map(z => [prop(z, 'TZID')?.value.trim(), z])), worked = new Map();
+    zones.changes = tz => { if (!worked.has(tz)) worked.set(tz, zoneChanges(zones.get(tz), to + 400 * DAY, budget)); return worked.get(tz); };
     const masters = [], moved = new Map();
     for (const e of cal.kids.filter(c => c.name === 'VEVENT')) {
       const sp = prop(e, 'DTSTART'), s = sp && readTime(sp.value, sp.params); if (!s) continue;
@@ -177,7 +185,7 @@ export function parseIcs(text, from, to) {
     for (const ev of masters) {
       if (ev.off) continue;
       const rule = prop(ev.e, 'RRULE');
-      const walls = new Set(rule ? expand(readRule(rule.value), ev.s.wall, to + 2 * DAY, ev.utc) : [ev.s.wall]);
+      const walls = new Set(rule ? expand(readRule(rule.value), ev.s.wall, to + 2 * DAY, ev.utc, budget) : [ev.s.wall]);
       for (const p of props(ev.e, 'RDATE')) for (const v of p.value.split(',')) { const t = readTime(v.split('/')[0], p.params); if (t) walls.add(t.wall); }
       const skip = new Set();
       for (const p of props(ev.e, 'EXDATE')) for (const v of p.value.split(',')) {

@@ -1,0 +1,88 @@
+import { Problem } from './store.js';
+
+// What an AI may ask for. Each one becomes real only when the person accepts it.
+export const CHANGES = {
+  add_task: { what: 'Add a task', run: (s, { ...d }) => s.addTask(d) },
+  update_task: { what: 'Change a task', table: 'tasks', run: (s, { id, ...d }) => s.updateTask(id, d) },
+  remove_task: { what: 'Remove a task', table: 'tasks', run: (s, { id }) => s.deleteTask(id) },
+  add_idea: { what: 'Add a goal idea', run: (s, d) => s.addGoal({ title: d.title, area: d.area, why: d.why, status: 'idea' }) },
+  update_goal: { what: 'Change a goal', table: 'goals', run: (s, { id, ...d }) => s.updateGoal(id, d) },
+  add_step: { what: 'Add a step', run: (s, { goal_id, ...d }) => s.addStep(goal_id, d) },
+  update_step: { what: 'Change a step', table: 'steps', run: (s, { id, ...d }) => s.updateStep(id, d) },
+  remove_step: { what: 'Remove a step', table: 'steps', run: (s, { id }) => s.deleteStep(id) },
+  add_habit: { what: 'Add a habit', run: (s, d) => s.addHabit(d) },
+  update_week: { what: 'Fill in a Sunday review', run: (s, { monday, ...d }) => s.saveWeek(monday, d) },
+};
+class Undo extends Error {}
+
+function apply(store, c) {
+  const kind = Object.hasOwn(CHANGES, c?.type) && CHANGES[c.type];
+  if (!kind) throw new Problem(`There is no change called "${c?.type}". Use one of: ${Object.keys(CHANGES).join(', ')}.`);
+  const { type, ...fields } = c;
+  return kind.run(store, fields);
+}
+function target(store, c) {
+  if (c.type === 'update_week') return store.one('SELECT * FROM weeks WHERE monday=?', String(c.monday)) || { rev: 0 };
+  return CHANGES[c.type].table ? store.get(CHANGES[c.type].table, c.id) : null;
+}
+const short = (v, n, k) => { if (typeof v !== 'string' || !v.trim()) throw new Problem(`"${k}" can't be empty.`); return v.trim().slice(0, n); };
+
+export function suggest(store, { source, summary, reason = '', changes }) {
+  if (!Array.isArray(changes) || !changes.length) throw new Problem('A suggestion needs at least one change.');
+  if (changes.length > 60) throw new Problem('Keep a suggestion to 60 changes or fewer, so it can be read before accepting.');
+  if (store.one(`SELECT count(*) n FROM suggestions WHERE status='pending'`).n >= 20) throw new Problem('There are already 20 suggestions waiting. Ask the person to go through those first.');
+  const saved = [];
+  // Try every change for real, then undo it all. Anything that can't work is caught now, not when the person taps Accept.
+  try {
+    store.db.tx(() => {
+      changes.forEach((c, i) => {
+        if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Problem(`Change ${i + 1} isn't a set of fields.`);
+        try {
+          if (!Object.hasOwn(CHANGES, c.type)) apply(store, c);
+          const t = target(store, c);
+          saved.push({ ...c, _rev: t ? t.rev : null, _before: t });
+        } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; }
+      });
+      changes.forEach((c, i) => { try { apply(store, c); } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; } });
+      throw new Undo();
+    });
+  } catch (e) { if (!(e instanceof Undo)) throw e; }
+  const r = store.run('INSERT INTO suggestions (created,source,summary,reason,changes) VALUES (?,?,?,?,?)',
+    Date.now(), short(source, 40, 'source'), short(summary, 160, 'summary'), String(reason ?? '').slice(0, 1200), JSON.stringify(saved));
+  return { id: Number(r.lastInsertRowid), status: 'waiting for the person to accept or reject' };
+}
+
+const read = r => ({ ...r, changes: JSON.parse(r.changes) });
+export const pending = store => store.all(`SELECT * FROM suggestions WHERE status='pending' ORDER BY id DESC`).map(read);
+export const recent = store => store.all(`SELECT * FROM suggestions WHERE status<>'pending' ORDER BY resolved DESC LIMIT 10`).map(read);
+
+/** Accept all of it, or only the changes at `pick`. A change to something edited since is skipped, never forced. */
+export function accept(store, id, pick = null) {
+  return store.db.tx(() => {
+    const s = store.one('SELECT * FROM suggestions WHERE id=?', id);
+    if (!s) throw new Problem('That suggestion no longer exists.', 404);
+    if (s.status !== 'pending') throw new Problem('That suggestion was already dealt with.', 409);
+    const changes = JSON.parse(s.changes), touched = new Set();
+    if (pick !== null && (!Array.isArray(pick) || pick.some(i => !Number.isInteger(i) || i < 0 || i >= changes.length))) throw new Problem("Those changes don't match the suggestion.");
+    // Compare with how things are before any of this is applied, so one change can't make the next look out of date.
+    const stale = changes.map(c => {
+      if (c._rev === null) return false;
+      try { return target(store, c).rev !== c._rev; } catch { return true; }
+    });
+    changes.forEach((c, i) => {
+      if (pick && !pick.includes(i)) { c.result = 'left out'; return; }
+      if (stale[i]) { c.result = 'skipped'; c.note = 'You changed this after it was suggested.'; return; }
+      const { _rev, _before, result, note, ...plain } = c;
+      try { store.db.tx(() => apply(store, plain)); c.result = 'done'; touched.add(i); }
+      catch (e) { if (!(e instanceof Problem)) throw e; c.result = 'skipped'; c.note = e.message; }
+    });
+    const status = touched.size === changes.length ? 'accepted' : touched.size ? 'partly accepted' : pick?.length === 0 ? 'rejected' : 'could not be applied';
+    store.run('UPDATE suggestions SET status=?, resolved=?, changes=? WHERE id=?', status, Date.now(), JSON.stringify(changes), id);
+    return { status, done: touched.size, skipped: changes.filter(c => c.result === 'skipped').map(c => c.note) };
+  });
+}
+export function reject(store, id) {
+  const r = store.run(`UPDATE suggestions SET status='rejected', resolved=? WHERE id=? AND status='pending'`, Date.now(), id);
+  if (!r.changes) throw new Problem('That suggestion was already dealt with.', 409);
+  return { status: 'rejected' };
+}

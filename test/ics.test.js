@@ -53,3 +53,10 @@ test('exported blocks read back the same', () => {
   assert.ok(e.title.startsWith('Write, edit; send 🚀 long')); assert.ok(e.title.endsWith('long long'));
   assert.equal(e.start, new Date(2027, 0, 5, 9, 30).getTime()); assert.equal(e.end - e.start, 45 * 6e4);
 });
+test('a calendar built to waste time is stopped quickly', () => {
+  const zone = `BEGIN:VTIMEZONE\nTZID:Slow\nBEGIN:STANDARD\nDTSTART:16010101T000000\nTZOFFSETFROM:+0000\nTZOFFSETTO:+0100\nRRULE:FREQ=DAILY\nEND:STANDARD\nEND:VTIMEZONE\n`;
+  const t0 = performance.now();
+  assert.equal(iso(zone + ev('DTSTART;TZID=Slow:20260101T090000\nRRULE:FREQ=DAILY')).length, 365);
+  assert.throws(() => parseIcs(cal(Array.from({ length: 400 }, (_, i) => ev('DTSTART:16010101T090000Z\nRRULE:FREQ=DAILY', 'u' + i)).join('')), FROM, TO), /too complicated/);
+  assert.ok(performance.now() - t0 < 4000, `${performance.now() - t0} ms`);
+});
