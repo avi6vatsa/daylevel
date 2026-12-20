@@ -16,7 +16,7 @@ function say(k, v, names) {
   if (k === 'steps' && Array.isArray(v)) return v.map(s => `Week ${s.week}: ${s.title}`).join('; ');
   if (k === 'scores') return Object.entries(v).map(([a, n]) => `${a} ${n}`).join(', '); if (['done', 'forced', 'archived'].includes(k)) return v ? 'yes' : 'no'; return String(v);
 }
-function change(c, i, s, live) {
+export function change(c, i, s, live) {
   const picks = (S.ui.picks ||= {}), key = `${s.id}:${i}`, on = picks[key] ?? true, b = c._before, week = c.type === 'update_week';
   const old = k => (b ? (week ? JSON.parse(b.data || '{}')[k] : b[k]) : undefined);
   const rows = Object.entries(c).filter(([k, v]) => !k.startsWith('_') && NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
@@ -52,7 +52,7 @@ export function suggestions() {
   const { pending = [], recent = [] } = S.data;
   return [h('header', { class: 'top' }, h('div', {}, h('h1', {}, 'Suggestions'), h('p', { class: 'lead' }, 'Your AI can suggest. Only you can change the plan.')), button([icon('suggestions', 18), 'Ask your AI'], () => askAi('day', S.today), 'ai')),
     pending.length ? pending.map(card) : h('section', { class: 'nothing' }, h('h2', {}, 'Nothing waiting'), h('p', {}, 'Ask your AI to plan a day, break your goal into steps, or go through your week. What it suggests shows up here.'), button('Connect Claude, Codex or another app', () => go('settings'), 'ghost')),
-    recent.length > 0 && h('section', { class: 'recent' }, h('h3', {}, 'Earlier'), recent.map(s => h('details', { key: s.id }, h('summary', {}, h('span', {}, s.summary), h('em', {}, s.status)), h('ul', { class: 'changes' }, s.changes.map((c, i) => change(c, i, s, false))))))];
+    recent.length > 0 && h('section', { class: 'recent' }, h('h3', {}, 'Earlier'), recent.map(s => h('details', { key: s.id }, h('summary', {}, h('span', {}, s.summary), h('em', {}, s.status === 'withdrawn' ? 'not kept' : s.status)), h('ul', { class: 'changes' }, s.changes.map((c, i) => change(c, i, s, false))))))];
 }
 
 const JOB = { setup: 'Set up my planner', day: 'Plan this day', goal: 'Break my goal into steps', review: 'Help with my review', year: 'Help with my year' };

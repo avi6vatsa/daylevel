@@ -81,3 +81,20 @@ test('setup changes read plainly, and the setup card shows how far it got', asyn
   assert.match(text(V.today()), /Let your AI set up your plan/);
   S.suggestions = pending(store); assert.match(text(V.welcome()), /Set it up with my AI/);
 });
+
+test('the Talk panel: no key, ready, a voice card, and the Settings section', async () => {
+  const { talkPanel, voiceSettings, voiceState: VS } = await import('../web/voice.js');
+  const { d } = setup();
+  Object.assign(VS, { open: true, state: 'off', status: { connected: false, last4: null, voice: 'cedar', voices: ['cedar', 'marin'], cost: 'About 5 to 25 cents a minute.' } });
+  assert.match(text(talkPanel()), /OpenAI API key/); assert.match(text(talkPanel()), /25 cents/);
+  VS.status = { ...VS.status, connected: true, last4: 'WXYZ' };
+  assert.match(text(talkPanel()), /Start talking/);
+  assert.match(text(voiceSettings()), /ending WXYZ/); assert.match(text(voiceSettings()), /no recordings or transcripts/);
+  Object.assign(VS, { state: 'live', lines: [{ who: 'voice', text: 'Morning. How much is in the tank?' }], cards: [{ id: 5, state: 'waiting', at: 1 }] });
+  S.suggestions = [{ id: 5, source: 'Voice', summary: "Today's level", changes: [{ type: 'set_level', date: d, level: 'steady', _before: { level: null }, _names: {} }] }];
+  const t = text(talkPanel());
+  for (const re of [/How much is in the tank/, /Today's level/, /steady/, /Keep/, /Change/, /Mute/, /End/]) assert.match(t, re);
+  VS.cards[0].state = 'kept'; assert.doesNotMatch(text(talkPanel()), /Change/);
+  Object.assign(VS, { open: false, state: 'off', cards: [], lines: [] }); S.suggestions = [];
+  assert.match(text(V.welcome()), /Set it up by voice/);
+});

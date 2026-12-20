@@ -3,8 +3,9 @@ import { S, api, act, toast, copy, render, refresh } from '../core.js';
 import { icon, button, iconButton, field, input, select } from '../ui.js';
 import { clock } from '/shared/dates.js';
 import { editHabits } from './today.js';
+import { voiceSettings, loadVoice } from '../voice.js';
 
-export async function loadSettings() { const [calendars, habits, connect] = await Promise.all([api('GET', '/api/calendars'), api('GET', '/api/habits'), api('GET', '/api/connect')]); return { calendars, habits, connect }; }
+export async function loadSettings() { const [calendars, habits, connect] = await Promise.all([api('GET', '/api/calendars'), api('GET', '/api/habits'), api('GET', '/api/connect'), loadVoice()]); return { calendars, habits, connect }; }
 const save = d => act('PATCH', '/api/settings', d);
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const q = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, '\\$1')}"`);
@@ -44,6 +45,6 @@ export function settings() {
     h('section', { class: 'set' }, h('h2', {}, 'You and your day'), h('div', { class: 'cols' }, field('Name', input({ value: s.name, maxlength: 40, onchange: e => save({ name: e.target.value }) })), field('Day starts', select(s.dayStart, hours(0, 12), { onchange: e => save({ dayStart: +e.target.value }) })), field('Day ends', select(s.dayEnd, hours(13, 24), { onchange: e => save({ dayEnd: +e.target.value }) }))),
       h('h3', {}, 'Areas of life'), h('div', { class: 'areas' }, s.areas.map((a, i) => h('span', { key: i }, input({ value: a, 'aria-label': `Area ${i + 1}`, maxlength: 60, onchange: async e => { const v = [...s.areas]; v[i] = e.target.value; if (!(await save({ areas: v }))) { e.target.value = a; } } }), s.areas.length > 3 && iconButton('x', `Remove ${a}`, () => save({ areas: s.areas.filter((_, j) => j !== i) })))), s.areas.length < 8 && button('Add an area', () => save({ areas: [...s.areas, ['New area', 'Another area', 'One more area', 'Area 4', 'Area 5'].find(n => !s.areas.includes(n))] }), 'small')),
       h('h3', {}, 'Habits'), button('Edit habits', () => editHabits(), '')),
-    calendars(), ai(),
+    calendars(), ai(), voiceSettings(),
     h('section', { class: 'set' }, h('h2', {}, 'Your data'), h('p', { class: 'lead' }, 'Everything is in one file on this computer, with a backup from each of the last 14 days it ran.'), h('a', { class: 'btn', href: '/api/export.json', download: true }, 'Download everything'), h('p', { class: 'hint' }, 'The download leaves out your calendar links.')))];
 }

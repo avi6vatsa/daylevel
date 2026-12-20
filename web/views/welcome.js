@@ -2,6 +2,7 @@ import { h } from '../dom.js';
 import { S, api, act, go, toast } from '../core.js';
 import { field, input, button } from '../ui.js';
 import { askAi } from './suggestions.js';
+import { openTalk } from '../voice.js';
 
 export function welcome() {
   const start = async e => {
@@ -17,5 +18,5 @@ export function welcome() {
     h('form', { onsubmit: start }, h('h1', {}, 'Plan for the day you\'re actually having.'), h('p', { class: 'lead' }, 'Each morning you say how much is in the tank. The plan shrinks or grows to match. Fill in what you like and leave the rest.'),
       field('What should I call you?', input({ name: 'name', maxlength: 40, 'data-first': true })), field('One thing that would make today a good day', input({ name: 'one', maxlength: 200 })), field('A habit you want to keep', input({ name: 'habit', maxlength: 80 })), field('Something you want in the next few months', input({ name: 'goal', maxlength: 200 })),
       h('button', { class: 'btn primary big' }, 'Open today'),
-      h('div', { class: 'guided' }, h('p', {}, h('strong', {}, 'New to planning like this? '), 'Your own AI app (Claude, Codex or ChatGPT) can walk you through it: it explains each part, asks the questions, and fills in your plan as you answer.'), button('Set it up with my AI', () => askAi('setup', S.today), 'ghost'))));
+      h('div', { class: 'guided' }, h('p', {}, h('strong', {}, 'New to planning like this? '), 'Your own AI app (Claude, Codex or ChatGPT) can walk you through it: it explains each part, asks the questions, and fills in your plan as you answer.'), h('div', { class: 'row' }, button('Set it up with my AI', () => askAi('setup', S.today), 'ghost'), button('Set it up by voice', openTalk, 'ghost')))));
 }

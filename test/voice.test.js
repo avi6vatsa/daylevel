@@ -70,3 +70,14 @@ test('the voice gets the mentor script without the text-app saving rules', () =>
   assert.doesNotMatch(s.instructions, /open_planner/); assert.match(s.instructions, /brand new/);
   assert.ok(s.tools.some(t => t.name === 'keep_change')); assert.ok(!s.tools.some(t => t.name === 'open_planner'));
 });
+
+test('closing the week, removals and a new main goal need a tap, not a spoken yes', async () => {
+  const { v, store } = make(answer);
+  store.saveWeek('2026-12-21', { nextFocus: 'Rest' });
+  const c = (await v.startCall({ sdp: 'v=0\r\noffer' })).call;
+  const close = await v.runTool(c, 'suggest_changes', { summary: 'Close', changes: [{ type: 'close_week', monday: '2026-12-21' }] });
+  await assert.rejects(v.runTool(c, 'keep_change', { id: close.id }), /needs a tap/);
+  assert.ok(pending(store).some(s => s.id === close.id));
+  const drop = await v.runTool(c, 'drop_change', { id: close.id });
+  assert.equal(drop.dropped, true); assert.ok(!pending(store).some(s => s.id === close.id));
+});

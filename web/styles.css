@@ -173,3 +173,28 @@ dialog { color: inherit; } .sheet { border: 0; padding: 0; border-radius: 28px; 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
 .strip-card.setup-card { background: #e8f1ec; color: var(--ink); } .strip-card.setup-card div span { color: #4b5a52; } .strip-card.setup-card .btn.primary { background: var(--ink); color: #fff; } .strip-card.setup-card .btn.ghost { background: transparent; color: var(--ink); }
 .welcome .guided { margin-top: 26px; padding-top: 20px; border-top: 1px solid #e3e7eb; } .welcome .guided p { margin: 0 0 10px; color: #4b5560; }
+
+/* Talk: the voice panel */
+.talk-btn { margin-top: auto; width: 80px; padding: 9px 2px 7px; border: 0; border-radius: 18px; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 12px Instrument, system-ui, sans-serif; cursor: pointer; }
+.talk-btn:hover { background: #2b3644; }
+body:has(.talk-panel) main { margin-right: 400px; }
+.talk-panel { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 30; width: 376px; overflow-y: auto; background: #fff; border-radius: var(--r); box-shadow: 0 12px 40px #17202b26, 0 0 0 1.5px var(--line); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.talk-panel > header { display: flex; align-items: center; justify-content: space-between; } .talk-panel h2 { margin: 0; font: 700 22px Bricolage, system-ui, sans-serif; }
+.orb-wrap { display: grid; justify-items: center; gap: 6px; padding: 8px 0 2px; }
+.orb { --lvl: 0; width: 108px; height: 108px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--lv, #17202b) 60%, #0b1118); box-shadow: 0 0 0 calc(var(--lvl) * 60px) color-mix(in srgb, var(--lv, #17202b) 18%, transparent); transform: scale(calc(1 + var(--lvl) * .35)); transition: transform .08s, box-shadow .08s; }
+.talk-panel.off .orb { opacity: .35; } .talk-panel.starting .orb { animation: breathe 1.4s ease-in-out infinite; } .talk-panel.live.you .orb { box-shadow: 0 0 0 10px #1fa97133; }
+@keyframes breathe { 50% { transform: scale(.9); opacity: .6; } }
+.orb-say { margin: 0; font-weight: 700; color: var(--soft); }
+.captions { display: grid; gap: 8px; max-height: 34vh; overflow-y: auto; }
+.captions p { margin: 0; padding: 8px 12px; border-radius: 14px; background: var(--page); font-size: 15px; } .captions p.you { background: #eef2f6; justify-self: end; } .captions b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); }
+.talk-cards { display: grid; gap: 10px; }
+.talk-card { border: 1.5px solid var(--line); border-radius: 16px; padding: 10px 14px; } .talk-card.kept { border-color: var(--full); background: #e6f6ee; }
+.talk-card h3 { margin: 2px 0 6px; font-size: 16px; } .talk-card .kicker { margin: 0; font-size: 12px; font-weight: 700; color: var(--soft); } .talk-card footer { display: flex; gap: 8px; margin-top: 8px; }
+.talk-type { display: flex; gap: 6px; } .talk-type input { flex: 1; }
+.talk-controls { display: flex; gap: 8px; justify-content: space-between; margin-top: auto; }
+.btn.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+.talk-panel .error { color: var(--bad); margin: 0; font-weight: 700; }
+.pointed { outline: 4px solid var(--lv, #17202b); outline-offset: 6px; border-radius: var(--r); animation: point 1.2s ease-in-out 3; }
+@keyframes point { 50% { outline-offset: 12px; } }
+@media (max-width: 1100px) { body:has(.talk-panel) main { margin-right: 0; } .talk-panel { top: auto; left: 12px; width: auto; max-height: 62vh; } }
+@media (max-width: 700px) { .talk-btn { margin: 0; flex: 1; width: auto; padding: 6px 0; font-size: 11px; border-radius: 12px; } .talk-panel { bottom: 76px; } }
