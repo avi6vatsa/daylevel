@@ -67,7 +67,7 @@ export function drawPage(y, p, data = {}) {
   const u = url(y, p.id);
   const group = gr => gr.scores ? scores(u, data, gr) : gr.map ? map(y, u, data, gr) : gr.cost ? cost(u, data, gr) : gr.table ? table(u, data) : gr.rows ? people(u, data, gr) : gr.bingo ? bingo(u, data)
     : h('div', { class: `ygrid ${gr.three ? 'three' : ''}` }, gr.fields.map(x => box(u, data, x)));
-  return h('section', { class: `ypage ${p.view || ''}`, id: `y-${p.id}`, key: `${y}-${p.id}` },
+  return h('section', { class: `ypage ${p.view ? `v-${p.view}` : ''}`, id: `y-${p.id}`, key: `${y}-${p.id}` },
     h('header', {}, h('h2', {}, p.title), p.lead && h('p', { class: 'hint' }, p.lead)),
     p.groups.map((gr, i) => h('div', { class: 'ygroup', key: i }, gr.title && h('h3', {}, gr.title), group(gr))));
 }
