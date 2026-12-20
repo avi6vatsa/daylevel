@@ -1,0 +1,8 @@
+{
+  "name": "daylevel",
+  "owner": { "name": "Daylevel" },
+  "description": "The Daylevel planner.",
+  "plugins": [
+    { "name": "daylevel", "source": "./", "description": "A planner that fits each day to the energy you have." }
+  ]
+}

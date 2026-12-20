@@ -1,0 +1,25 @@
+{
+  "name": "daylevel",
+  "version": "0.1.0",
+  "description": "A planner that fits each day to the energy you have. Claude reads your plan and suggests changes; you accept or reject them in the app.",
+  "license": "MIT",
+  "keywords": [
+    "planner",
+    "goals",
+    "habits",
+    "calendar",
+    "weekly review"
+  ],
+  "author": {
+    "name": "Daylevel contributors"
+  },
+  "mcpServers": {
+    "daylevel": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/daylevel.js",
+        "mcp"
+      ]
+    }
+  }
+}

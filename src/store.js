@@ -246,7 +246,7 @@ export function openStore(file, { now = () => new Date() } = {}) {
       if (!title) { if (had && !had.done) run('DELETE FROM tasks WHERE id=?', had.id); continue; }
       const t = title.slice(0, 200);
       if (had) { if (!had.done && had.title !== t) updateTask(had.id, { title: t }); }
-      else {
+      else if (!one('SELECT id FROM tasks WHERE date=? AND title=? COLLATE NOCASE', extra.date, t)) {
         if (extra.kind === 'one' && one(`SELECT id FROM tasks WHERE date=? AND kind='one'`, extra.date)) extra.kind = 'todo';
         addTask({ title: t, ...extra }, origin);
       }

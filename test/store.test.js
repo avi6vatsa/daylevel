@@ -113,3 +113,10 @@ test('backup is readable and limited to 14; export leaves out calendar links', (
   assert.ok(!JSON.stringify(s.exportAll()).includes('secret'));
   fs.rmSync(dir, { recursive: true });
 });
+
+test('closing a week does not add a focus that is already on that Monday', () => {
+  const s = openStore(':memory:', { now: () => new Date('2027-01-10T18:00:00') });
+  s.addTask({ title: 'Write chapter one', date: '2027-01-11', kind: 'one' });
+  s.saveWeek('2027-01-04', { nextFocus: 'write chapter one' }); s.finishReview('2027-01-04');
+  assert.equal(s.all("SELECT id FROM tasks WHERE date='2027-01-11'").length, 1);
+});

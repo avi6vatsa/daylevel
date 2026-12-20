@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { openStore } from '../src/store.js';
+import { createHandler } from '../src/mcp.js';
+import { accept } from '../src/suggestions.js';
+
+const D = '2027-01-05';
+const set = () => { const store = openStore(':memory:', { now: () => new Date(`${D}T09:00:00`) }); return { store, h: createHandler(store, { open: async () => 'opened' }) }; };
+const call = async (h, name, args) => { const r = (await h({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result; return { error: !!r.isError, text: r.content[0].text, data: r.isError ? null : JSON.parse(r.content[0].text) }; };
+
+test('says hello and lists its tools', async () => {
+  const { h } = set();
+  const hi = await h({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'codex-mcp-client' } } });
+  assert.equal(hi.result.protocolVersion, '2025-06-18');
+  assert.equal((await h({ id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } })).result.protocolVersion, '2025-11-25');
+  assert.equal(await h({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['read_planner', 'read_goals', 'read_week', 'list_suggestions', 'suggest_changes', 'open_planner']);
+  assert.equal((await h({ id: 3, method: 'resources/list' })).error.code, -32601);
+  assert.equal((await h({ id: 4, method: 'tools/call', params: { name: 'constructor' } })).error.code, -32602);
+});
+test('reads the day, suggests, and changes nothing by itself', async () => {
+  const { store, h } = set();
+  await h({ id: 0, method: 'initialize', params: { clientInfo: { name: 'codex-mcp-client' } } });
+  const t = store.addTask({ title: 'Write', date: D });
+  assert.equal((await call(h, 'read_planner')).data.tasks[0].id, t.id);
+  const r = await call(h, 'suggest_changes', { summary: 'Start early', changes: [{ type: 'update_task', id: t.id, start: 540 }] });
+  assert.equal(store.get('tasks', t.id).start, null);
+  assert.equal((await call(h, 'list_suggestions')).data.waiting[0].source, 'Codex');
+  accept(store, r.data.id); assert.equal(store.get('tasks', t.id).start, 540);
+});
+test('mistakes come back as words the AI can act on', async () => {
+  const { h } = set();
+  assert.match((await call(h, 'suggest_changes', { summary: 'x', changes: [{ type: 'add_task' }] })).text, /Change 1: "title"/);
+  assert.match((await call(h, 'suggest_changes', { summary: 'x' })).text, /at least one change/);
+  assert.match((await call(h, 'read_planner', { date: 'tomorrow' })).text, /2027-01-31/);
+});
+test('never hands over calendar links', async () => {
+  const { store, h } = set();
+  store.run("INSERT INTO calendars (name,url,color,raw,synced) VALUES ('Home','https://cal.example/private-abc123/basic.ics','#000','BEGIN:VCALENDAR\nEND:VCALENDAR',1)");
+  for (const n of ['read_planner', 'read_goals', 'read_week', 'list_suggestions']) assert.ok(!(await call(h, n)).text.includes('abc123'), n);
+});
+test('works as a real program, and prints nothing but answers', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-'));
+  const p = spawn(process.execPath, ['bin/daylevel.js', 'mcp'], { env: { ...process.env, DAYLEVEL_HOME: dir }, cwd: path.join(import.meta.dirname, '..') });
+  let out = '', err = ''; p.stdout.on('data', d => (out += d)); p.stderr.on('data', d => (err += d));
+  p.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\nnot json\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_planner"}}\n'); p.stdin.end();
+  assert.equal(await new Promise(r => p.on('close', r)), 0);
+  const a = out.trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(a.map(x => x.id), [1, null, 2]); assert.equal(err, '');
+  fs.rmSync(dir, { recursive: true });
+});
