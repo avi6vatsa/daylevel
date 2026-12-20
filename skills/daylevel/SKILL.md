@@ -45,4 +45,6 @@ Call `open_planner`. It starts the app if it isn't running.
 1. `read_week`. Days near the start of a week usually mean the week before.
 2. Say what the week shows in three sentences, using the real counts. No praise padding and no scolding.
 3. Ask what worked, what didn't, and one win. Use their words.
-4. Suggest one focus, one health plan and one person for next week with `update_week`. They close the week in the app.
+4. Ask for this week's numbers (`log_number`) and area scores (`update_week` scores) if they want to give them.
+5. Suggest one focus, one health plan and one person for next week with `update_week`.
+6. Once that's accepted, offer `close_week`, which turns next week's plan into tasks.

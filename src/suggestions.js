@@ -28,6 +28,9 @@ export const CHANGES = {
     return s.saveSettings({ ...d, ...(d.name ? { setup: true } : {}) });
   } },
   update_year: { what: 'Fill in the year planner', run: (s, { year, page, ...d }) => s.saveYearPage(year, page, d) },
+  set_level: { what: "Set the day's level", run: (s, { date, level, ...rest }) => { if (Object.keys(rest).length) throw new Problem('set_level takes only date and level.'); return s.setDay(date, { level }); } },
+  log_number: { what: 'Log a number for the week', run: (s, { measure_id, monday, value }) => s.setReading(measure_id, monday, value) },
+  close_week: { what: 'Close the week', run: (s, { monday }) => { if (!s.one('SELECT 1 FROM weeks WHERE monday=?', String(monday))) throw new Problem('There is no review for that week yet. Fill it in first.'); return s.finishReview(monday); } },
 };
 const SETTINGS = ['name', 'areas', 'dayStart', 'dayEnd'];
 class Undo extends Error {}
@@ -55,6 +58,7 @@ function applyWatched(store, c) {
 }
 /** Names for the ids a change mentions, so a person can read it. */
 function names(store, c) {
+  if (c.type === 'log_number') { const m = store.one('SELECT name FROM measures WHERE id=?', c.measure_id); return { measure: m?.name }; }
   if (c.type === 'update_year') { const p = pages(c.year, store.settings().areas).find(x => x.id === c.page); return { page: p.title, labels: Object.fromEntries(p.groups.flatMap(g => g.fields.map(f => [f.k, g.title ? `${g.title}: ${f.label}` : f.label]))) }; }
   if (CHANGES[c.type].table === undefined && !c.goal_id && !c.step_id) return {};
   const step = c.step_id ? store.get('steps', c.step_id) : CHANGES[c.type].table === 'steps' ? store.get('steps', c.id) : null, goal = c.goal_id || (CHANGES[c.type].table === 'steps' ? step.goal_id : null);
@@ -62,6 +66,8 @@ function names(store, c) {
 }
 function target(store, c) {
   if (c.type === 'update_week') return store.one('SELECT * FROM weeks WHERE monday=?', String(c.monday)) || { rev: 0 };
+  if (c.type === 'set_level') { const l = store.one('SELECT level FROM days WHERE date=?', String(c.date))?.level ?? null; return { level: l, rev: JSON.stringify(l) }; }
+  if (c.type === 'log_number') { const v = store.one('SELECT value FROM readings WHERE measure_id=? AND monday=?', c.measure_id, String(c.monday))?.value ?? null; return { value: v, rev: JSON.stringify(v) }; }
   if (c.type === 'update_settings') { const s = store.settings(), mine = Object.fromEntries(SETTINGS.map(k => [k, s[k]])); return { ...mine, rev: JSON.stringify(mine) }; }
   if (c.type === 'update_year') {
     if (!Number.isInteger(c.year)) throw new Problem('"year" must be a year like 2027.');
@@ -134,6 +140,10 @@ export function accept(store, id, pick = null) {
     store.run('UPDATE suggestions SET status=?, resolved=?, changes=? WHERE id=?', status, Date.now(), JSON.stringify(changes), id);
     return { status, done: touched.size, skipped: changes.filter(c => c.result === 'skipped').map(c => c.note) };
   });
+}
+/** A voice card nobody kept: put away when the call ends, never accepted later. */
+export function withdraw(store, id) {
+  return store.run(`UPDATE suggestions SET status='withdrawn', resolved=? WHERE id=? AND status='pending'`, Date.now(), id).changes > 0;
 }
 export function reject(store, id) {
   const r = store.run(`UPDATE suggestions SET status='rejected', resolved=? WHERE id=? AND status='pending'`, Date.now(), id);

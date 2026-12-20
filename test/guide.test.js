@@ -73,3 +73,23 @@ test('the copy-and-paste version carries the script and the setup changes', () =
   assert.match(t, /planning mentor/); assert.match(t, /"type":"add_goal"/); assert.match(t, /"next": "about"/);
   assert.match(chatPrompt(s, null, 'connected-setup', '2026-12-21'), /get_started/);
 });
+
+test('the day level, a weekly number and closing the week arrive as changes too', () => {
+  const s = fresh(), d = '2026-12-21';
+  const lv = one(s, [{ type: 'set_level', date: d, level: 'rough' }]);
+  assert.equal(pending(s)[0].changes[0]._before.level, null);
+  accept(s, lv.id); assert.equal(s.day(d).level, 'rough');
+  const again = one(s, [{ type: 'set_level', date: d, level: 'full' }]); s.setDay(d, { level: 'empty' });
+  assert.equal(accept(s, again.id).done, 0); assert.equal(s.day(d).level, 'empty');
+  assert.throws(() => one(s, [{ type: 'set_level', date: d, level: 'tired' }]), /level/);
+  const m = s.addMeasure({ name: 'Runs' });
+  accept(s, one(s, [{ type: 'log_number', measure_id: m.id, monday: d, value: 3 }]).id);
+  assert.equal(s.measures()[0].readings[0].value, 3);
+  assert.throws(() => one(s, [{ type: 'log_number', measure_id: 999, monday: d, value: 3 }]), /no longer exists/);
+  assert.throws(() => one(s, [{ type: 'close_week', monday: d }]), /no review/);
+  s.saveWeek(d, { nextFocus: 'Long run', health: 'Swim' });
+  const close = one(s, [{ type: 'close_week', monday: d }]);
+  assert.ok(pending(s)[0].changes[0]._also.length === 0);
+  accept(s, close.id);
+  assert.deepEqual(s.all("SELECT title FROM tasks WHERE origin LIKE 'review:%' ORDER BY id").map(t => t.title), ['Long run', 'Swim']);
+});

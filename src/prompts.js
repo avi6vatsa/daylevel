@@ -18,6 +18,9 @@ Each change is one of:
 {"type":"add_step","goal_id":1,"week":1,"title":""}
 {"type":"update_goal","id":1,"finish":"","routine":"","floor":"","target":"","stretch":"","first_step":""}
 {"type":"update_week","monday":"YYYY-MM-DD","worked":"","didnt":"","win":"","nextFocus":"","health":"","person":""}
+{"type":"log_number","measure_id":1,"monday":"YYYY-MM-DD","value":3}
+{"type":"set_level","date":"YYYY-MM-DD","level":"full|steady|rough|empty"}
+{"type":"close_week","monday":"YYYY-MM-DD"} (only after the review is filled in)
 "start" is minutes after midnight, so 9:00 is 540. Leave out fields you don't need. Use only ids you can see below. I will look at each change before I accept it.`;
 
 const task = t => ({ id: t.id, title: t.title, small: t.small || undefined, tiny: t.tiny || undefined, kind: t.kind, priority: t.priority, minutes: t.minutes, start: t.start ?? undefined, date: t.date ?? undefined, done: !!t.done });

@@ -8,6 +8,8 @@ import { exportIcs } from './ics.js';
 import { suggest, accept, reject, pending, recent } from './suggestions.js';
 import { chatPrompt, readAnswer } from './prompts.js';
 import { setupProgress } from './guide.js';
+import { voiceTools } from './voice.js';
+import { home } from './config.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const SAFE = {
@@ -24,14 +26,21 @@ function nodePath() {
   return process.execPath;
 }
 
-export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {}) {
+export function createServer(store, { fetcher, watchEvery = 700, backupDir, voiceFile = path.join(home(), 'voice.json'), voiceFetch } = {}) {
   const cal = calendarTools(store, { fetcher });
+  const voice = voiceTools({ file: voiceFile, store, ...(voiceFetch ? { fetch: voiceFetch } : {}) });
   const viewers = new Set();
   const id = p => Number(p);
   const withEvents = d => ({ ...store.day(d), events: cal.dayEvents(d) });
 
   const routes = [
     ['GET', /^\/api\/health$/, () => ({ app: APP, version: VERSION, plan: planId() })],
+    ['GET', /^\/api\/voice$/, () => voice.status()],
+    ['PUT', /^\/api\/voice$/, b => voice.save(b)],
+    ['DELETE', /^\/api\/voice$/, () => voice.remove()],
+    ['POST', /^\/api\/voice\/call$/, b => voice.startCall(b)],
+    ['POST', /^\/api\/voice\/tool$/, b => voice.runTool(b.call, b.name, b.args)],
+    ['POST', /^\/api\/voice\/end$/, b => voice.endCall(b.call)],
     ['GET', /^\/api\/state$/, () => ({ today: store.today(), settings: store.settings(), suggestions: pending(store), setup: setupProgress(store), version: VERSION })],
     ['GET', /^\/api\/day\/([\d-]+)$/, (_, d) => withEvents(d)],
     ['PATCH', /^\/api\/day\/([\d-]+)$/, (b, d) => store.setDay(d, b)],

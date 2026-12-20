@@ -9,9 +9,9 @@ import { createServer } from '../src/server.js';
 import { checkLink } from '../src/calendars.js';
 
 const ICS = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20270105T100000Z\r\nDTEND:20270105T110000Z\r\nSUMMARY:<b>Dentist</b>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
-async function up(t, fetcher) {
+async function up(t, fetcher, voiceFetch) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-')), file = path.join(dir, 'a.db');
-  const store = openStore(file), server = createServer(store, { fetcher, watchEvery: 30 });
+  const store = openStore(file), server = createServer(store, { fetcher, watchEvery: 30, voiceFile: path.join(dir, 'voice.json'), voiceFetch });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   t.after(() => { server.close(); server.closeAllConnections(); store.close(); fs.rmSync(dir, { recursive: true }); });
@@ -21,7 +21,7 @@ async function up(t, fetcher) {
     });
     r.on('error', no); r.end(body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body));
   });
-  return { call, port, file, store };
+  return { call, port, file, store, dir };
 }
 
 test('year pages save, read back and feed Goals', async t => {
@@ -104,4 +104,26 @@ test('an answer pasted from a chat becomes a suggestion', async t => {
   assert.equal((await call('POST', '/api/suggestions/paste', { text })).status, 200);
   assert.equal((await call('GET', '/api/state')).body.suggestions[0].changes[0].title, 'Walk');
   assert.match((await call('POST', '/api/suggestions/paste', { text: 'no json' })).body.error, /couldn't find/);
+});
+
+test('voice: the key is kept, never shown, and a call starts through OpenAI', async t => {
+  const KEY = 'sk-test-' + 'x'.repeat(40) + 'WXYZ'; let sent;
+  const fake = async (url, o) => { sent = { url, auth: o.headers.Authorization, session: JSON.parse(o.body.get('session')), sdp: o.body.get('sdp') }; return new Response('v=0\r\nanswer'); };
+  const { call, dir } = await up(t, undefined, fake);
+  assert.equal((await call('GET', '/api/voice')).body.connected, false);
+  assert.equal((await call('POST', '/api/voice/call', { sdp: 'v=0\r\noffer' })).status, 400);
+  const saved = await call('PUT', '/api/voice', { key: KEY, voice: 'marin' });
+  assert.equal(saved.status, 200); assert.doesNotMatch(JSON.stringify(saved.body), /sk-test/); assert.equal(saved.body.last4, 'WXYZ');
+  assert.doesNotMatch(JSON.stringify((await call('GET', '/api/voice')).body), /sk-test/);
+  assert.equal(fs.statSync(path.join(dir, 'voice.json')).mode & 0o777, 0o600);
+  const c = await call('POST', '/api/voice/call', { sdp: 'v=0\r\noffer', screen: 'sunday' });
+  assert.equal(c.status, 200); assert.equal(c.body.sdp, 'v=0\r\nanswer'); assert.doesNotMatch(JSON.stringify(c.body), /sk-test/);
+  assert.equal(sent.url, 'https://api.openai.com/v1/realtime/calls'); assert.equal(sent.auth, `Bearer ${KEY}`); assert.equal(sent.session.audio.output.voice, 'marin');
+  assert.match(sent.session.instructions, /Sunday review/);
+  const r = await call('POST', '/api/voice/tool', { call: c.body.call, name: 'read_planner', args: {} });
+  assert.equal(r.status, 200); assert.ok(r.body.date);
+  assert.equal((await call('POST', '/api/voice/end', { call: c.body.call })).status, 200);
+  assert.equal((await call('POST', '/api/voice/tool', { call: c.body.call, name: 'read_planner', args: {} })).status, 409);
+  assert.equal((await call('POST', '/api/voice/call', { sdp: 'v=0', screen: 'today' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call('DELETE', '/api/voice')).body.connected, false);
 });
