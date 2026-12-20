@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# personal planner data must never be saved here
+*.db
+*.db-*
+*.ics
+# dependencies and builds
+node_modules/
+.venv/
+__pycache__/
+dist/
+build/
+# junk
+.DS_Store
+*.log

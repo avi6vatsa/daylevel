@@ -1,0 +1,13 @@
+{
+  "name": "daylevel",
+  "version": "0.1.0",
+  "description": "A planner that fits the day to the energy you have. Runs on your own computer and works with your own AI.",
+  "type": "module",
+  "private": true,
+  "bin": { "daylevel": "bin/daylevel.js" },
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node bin/daylevel.js",
+    "test": "node --test --disable-warning=ExperimentalWarning 'test/*.test.js'"
+  }
+}
