@@ -46,7 +46,7 @@ test('every part of the year, full and brand new', () => {
     const { store } = setup(full); S.data = { year: store.year(2027) };
     for (const sec of ['start', 'back', 'who', 'goals', 'life', 'quarters', 'review']) { S.ui.ysec = sec; for (const q of [1, 4]) { S.ui.yq = q; assert.ok(text(V.year()).length > 100, sec); } }
     S.ui.ysec = 'start'; assert.match(text(V.year()), full ? /4 of 8 filled in/ : /0 of 8 filled in/);
-    S.ui.ysec = 'life'; const life = text(V.year()); assert.match(life, full ? /costs \$31,900 a year/ : /costs \$0 a year/); if (full) assert.match(life, /Swim in the sea/);
+    S.ui.ysec = 'life'; const life = text(V.year()); assert.match(life, full ? /costs \$31,900 a year/ : /costs \$0 a year/); if (full) assert.equal(find(V.year(), v => v.props.value === 'Swim in the sea').length, 1);
   }
 });
 test('the review on the last Sunday of a month has a month step', () => {
