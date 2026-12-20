@@ -19,7 +19,7 @@ function say(k, v, names) {
 export function change(c, i, s, live) {
   const picks = (S.ui.picks ||= {}), key = `${s.id}:${i}`, on = picks[key] ?? true, b = c._before, week = c.type === 'update_week';
   const old = k => (b ? (week ? JSON.parse(b.data || '{}')[k] : b[k]) : undefined);
-  const rows = Object.entries(c).filter(([k, v]) => !k.startsWith('_') && NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
+  const rows = Object.entries(c).filter(([k, v]) => !k.startsWith('_') && NAME[k] !== null && !(k === 'title' && !b) && k !== 'monday' && !(c.type === 'set_level' && k === 'date') && !(b && JSON.stringify(old(k)) === JSON.stringify(v)));
   const body = [h('span', { class: 'verb' }, VERB[c.type] || c.type, (week || c.type === 'log_number') && `, week of ${say('monday', c.monday)}`), h('strong', {}, c.type === 'update_year' ? `${c._names?.page || c.page}, ${c.year}` : c.type === 'update_settings' ? '' : c.type === 'log_number' ? c._names?.measure || '' : c.type === 'close_week' ? `Week of ${say('monday', c.monday)}` : c.type === 'set_level' ? say('date', c.date) : b?.title || c.title || c.name || ''),
     h('ul', {}, rows.map(([k, v]) => h('li', {}, `${c._names?.labels?.[k] || NAME[k] || k}: `, b && old(k) !== undefined && old(k) !== null && old(k) !== '' && [!k.endsWith('_id') && h('s', {}, say(k, old(k))), ' '], h('b', {}, say(k, v, c._names)))), c._names?.goal && !('goal_id' in c) && h('li', {}, 'Goal: ', h('b', {}, c._names.goal))),
     c._also?.length > 0 && h('p', { class: 'also' }, h('b', {}, 'Also: '), c._also.join('. '), '.')];

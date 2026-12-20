@@ -15,7 +15,7 @@ const PARTS = { tank: '.tank-card', one: 'section.one', day: '.timeline', habits
 
 export async function loadVoice() { try { V.status = await api('GET', '/api/voice'); } catch { /* shown when it matters */ } return V.status; }
 export async function openTalk() { V.open = true; V.error = ''; render(); if (!V.status) { await loadVoice(); render(); } }
-const say = (who, text) => { V.lines.push({ who, text }); V.lines = V.lines.slice(-8); render(); };
+const say = (who, text) => { V.lines.push({ who, text }); V.lines = V.lines.slice(-8); render(); requestAnimationFrame(() => { const el = document.querySelector('.captions'); if (el) el.scrollTop = el.scrollHeight; }); };
 const send = m => { if (dc?.readyState === 'open') dc.send(JSON.stringify(m)); };
 const tell = (text, reply = true) => { send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }); if (reply) send({ type: 'response.create' }); };
 const nudge = () => { clearTimeout(quiet); quiet = setTimeout(() => end('The call ended after a few quiet minutes.'), SILENT_MS); };
@@ -47,7 +47,7 @@ function hangUp() {
   try { dc?.close(); } catch { /* gone */ } try { pc?.close(); } catch { /* gone */ }
   mic?.getTracks().forEach(t => t.stop()); if (out) out.srcObject = null;
   if (call) fetch('/api/voice/end', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ call }), keepalive: true }).then(() => refresh()).catch(() => {});
-  pc = dc = mic = call = out = null; V.muted = false; partial = '';
+  pc = dc = mic = call = out = null; V.muted = false; V.talking = ''; partial = '';
 }
 export function end(note) {
   if (V.state === 'off') return; hangUp(); V.state = 'off';
@@ -148,6 +148,7 @@ export function talkPanel() {
   if (!V.open) return null;
   const st = V.status, live = V.state === 'live', close = () => { end(); V.open = false; render(); };
   const mine = V.cards.map(c => ({ c, s: S.suggestions.find(s => s.id === c.id) })).filter(x => x.c.state !== 'dropped' && (x.s || x.c.state === 'kept'));
+  for (const { c, s } of mine) if (s) c.summary = s.summary;
   return h('aside', { class: `talk-panel ${V.state} ${V.talking || ''}`, 'aria-label': 'Talk to your planner', key: 'talk' },
     h('header', {}, h('h2', {}, 'Talk'), iconButton('x', 'Close the voice panel', close)),
     !st ? h('p', { class: 'hint' }, 'Loading...')
@@ -158,7 +159,7 @@ export function talkPanel() {
         !live && V.state !== 'starting' && [button([icon('talk', 18), 'Start talking'], start, 'primary big'), h('p', { class: 'hint' }, 'Try: "Give me a tour", "Read me my day", "Let\'s do my Sunday review", or "Help me set up my plan".')],
         live && h('div', { class: 'captions', 'aria-live': 'polite' }, V.lines.map((l, i) => h('p', { key: i, class: l.who }, h('b', {}, l.who === 'you' ? 'You' : 'Daylevel'), l.text))),
         mine.length > 0 && h('div', { class: 'talk-cards' }, mine.map(({ c, s }) => h('article', { key: c.id, class: `talk-card ${c.state}` },
-          h('p', { class: 'kicker' }, c.state === 'kept' ? 'Kept' : `Card ${c.id}`), s && h('h3', {}, s.summary),
+          h('p', { class: 'kicker' }, c.state === 'kept' ? 'Kept' : `Card ${c.id}`), h('h3', {}, s?.summary || c.summary || ''),
           s && h('ul', { class: 'changes' }, s.changes.map((x, i) => change(x, i, s, false))),
           c.state === 'waiting' && h('footer', {}, button('Keep', () => keepCard(c.id), 'primary small'), button('Change', () => changeCard(c.id), 'ghost small'))))),
         live && h('form', { class: 'talk-type', onsubmit: typedIn }, input({ 'aria-label': 'Type instead', placeholder: 'Or type here', oninput: e => { V.typed = e.target.value; } }), iconButton('right', 'Send', null, { type: 'submit' })),

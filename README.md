@@ -63,6 +63,16 @@ It goes through: about you, your areas of life and the numbers you track, last y
 
 Then say things like "plan my day, I'm running on empty" or "help me with my Sunday review".
 
+## Talk to it
+
+Press **Talk** on any screen (or *Set it up by voice* on the first screen) and talk to your planner. It can give you a tour and point at each part, read you your day, walk you through setup, and do the whole Sunday review with you while it fills things in. You can type instead of talking at any time.
+
+- It needs your own OpenAI API key, with access to the Realtime API. Paste it in Settings, Voice. It costs roughly 5 to 25 cents a minute of conversation on your OpenAI account, more the longer a call runs.
+- Every change shows as a card in the panel. Say "keep it" or tap Keep to save it, or tap Change. Cards you don't keep are put away when the call ends.
+- Closing the week, removing a task or step, and setting a new main goal need a tap, not just your voice.
+- Your voice, and the parts of your plan it reads, go to OpenAI under your account with them. Daylevel keeps no recordings or transcripts. Calls end when you press End, say goodbye, go quiet for a few minutes, or reach 30 minutes.
+- The key is kept in `voice.json` in your plan folder, readable only by you. It is never put in your plan, its download, or anything your AI app can read.
+
 ## Show your calendar
 
 Settings, Calendars. Paste the private link from Google, Apple or Outlook, or choose a calendar file. Links update about every 15 minutes while Daylevel is running. It only reads your calendar. To take your planned blocks the other way, export them as a file.
@@ -73,7 +83,7 @@ Settings, Calendars. Paste the private link from Google, Apple or Outlook, or ch
 - To go back to a backup, stop Daylevel and close any AI app connected to it. `node bin/daylevel.js restore` lists the days, and `node bin/daylevel.js restore 2027-01-31` goes back to one. The plan you had until then is kept beside it.
 - Your AI can start Daylevel in the background when you ask it to open the planner. `node bin/daylevel.js stop` stops it.
 - The page only answers your own computer. Other websites are refused.
-- Calendar links are never shown again in full, never included in the export, and never given to an AI.
+- Calendar links are never shown again in full, never included in the export, and never given to an AI. The same goes for your OpenAI key.
 - An AI you connect reads the plan you ask it about, and its company handles that under your settings with them.
 
 ## Not in it yet

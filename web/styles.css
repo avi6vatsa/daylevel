@@ -198,3 +198,4 @@ body:has(.talk-panel) main { margin-right: 400px; }
 @keyframes point { 50% { outline-offset: 12px; } }
 @media (max-width: 1100px) { body:has(.talk-panel) main { margin-right: 0; } .talk-panel { top: auto; left: 12px; width: auto; max-height: 62vh; } }
 @media (max-width: 700px) { .talk-btn { margin: 0; flex: 1; width: auto; padding: 6px 0; font-size: 11px; border-radius: 12px; } .talk-panel { bottom: 76px; } }
+@media (min-width: 1101px) and (max-width: 1640px) { body:has(.talk-panel) .board, body:has(.talk-panel) .hero { grid-template-columns: minmax(0, 1fr); } body:has(.talk-panel) .timeline { position: static; height: 560px; } }
