@@ -57,6 +57,7 @@ export function toast(text, undo) {
   const box = document.getElementById('toast'); clearTimeout(gone); box.textContent = '';
   const s = document.createElement('span'); s.textContent = text; box.append(s);
   if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { box.className = ''; undo(); }; box.append(b); }
+  box.hidePopover?.(); box.showPopover?.(); // back on top, even over an open dialog
   box.className = 'show'; gone = setTimeout(() => { box.className = ''; }, undo ? 7000 : 5000);
 }
 export async function copy(text, done = 'Copied.') {

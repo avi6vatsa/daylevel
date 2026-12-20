@@ -172,9 +172,9 @@ function timeline(day) {
         Array.from({ length: (to - from) / 60 + 1 }, (_, i) => h('div', { key: `h${from + i * 60}`, class: 'hour', style: { top: `${i * 60 * PX}px` } }, h('span', {}, clock(from + i * 60)))),
         items.map(i => i.task
           ? h('div', { key: i.key, class: `block ${i.task.kind} ${i.task.done ? 'done' : ''} ${i.end - i.start < 40 ? 'short' : ''}`, style: pos(i), tabindex: 0, role: 'button', 'aria-label': `${i.task.showTitle}, ${clock(i.start)} to ${clock(i.end)}. Enter to change, arrow keys to move.`, onclick: () => editTask(i.task), onkeydown: e => (e.key === 'Enter' ? editTask(i.task) : nudge(e, i.task)), onpointerdown: e => e.pointerType !== 'touch' && blockDrag(e, i.task) },
-              h('strong', {}, i.task.showTitle), h('span', {}, `${clock(i.start)} to ${clock(i.end)}`), i.task.showTitle === i.task.title && h('i', { class: 'stretch', onpointerdown: e => stretch(e, i.task), onclick: e => e.stopPropagation() }))
+              h('strong', {}, i.task.showTitle), h('span', {}, `${clock(i.start)} to ${clock(i.end)}`), i.task.showTitle === i.task.title && h('i', { class: 'resizer', onpointerdown: e => stretch(e, i.task), onclick: e => e.stopPropagation() }))
           : h('div', { key: i.key, class: `event ${i.end - i.start < 40 ? 'short' : ''}`, style: { ...pos(i), '--c': i.color }, title: [i.title, i.location, i.calendar].filter(Boolean).join('\n') }, h('strong', {}, i.title), h('span', {}, `${clock(i.start)} to ${clock(i.end)}`))),
-        isToday && now >= from && now <= to && h('div', { class: 'now', key: 'now', style: { top: `${(now - from) * PX}px` } }, h('span', {}, clock(now))),
+        isToday && now >= from && now <= to && h('div', { class: 'nowline', key: 'now', style: { top: `${(now - from) * PX}px` } }, h('span', {}, clock(now))),
         h('div', { class: 'drop', key: 'drop', hidden: true, ref: el => { el.hidden = true; } }))),
     h('p', { class: 'hint pad' }, 'Drag anything onto the day. Double-click an empty spot to add.'));
 }

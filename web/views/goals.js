@@ -50,7 +50,7 @@ function editGoal(g) {
   const save = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.start) delete d.start; else d.start = monday(d.start); if (await patch(g, d)) { closeDialog(); if (!S.data.goals.find(x => x.id === g.id).steps.length) workBack(S.data.goals.find(x => x.id === g.id)); } };
   dialog(() => sheet('Make it clear', h('form', { onsubmit: save, key: 'goalform' }, field('Goal', input({ name: 'title', init: g.title, required: true, maxlength: 200 })),
     h('div', { class: 'cols' }, field('Area', select(null, [...new Set([...S.settings.areas, g.area].filter(Boolean))].map(a => [a, a]), { name: 'area', init: g.area || S.settings.areas[0] })), field('Week 1 starts', input({ type: 'date', name: 'start', init: g.start || '' }), 'Moves to the Monday of that week')),
-    field('Why it matters to you', area({ name: 'why', init: g.why, maxlength: 600 })), h('div', { class: 'grid2' }, PARTS.map(([k, l, p]) => field(l, input({ name: k, init: g[k], placeholder: p, maxlength: 300, 'data-first': k === 'finish' })))),
+    field('Why it matters to you', area({ name: 'why', init: g.why, maxlength: 600 })), h('div', { class: 'grid2' }, PARTS.map(([k, l, p]) => field(l, area({ name: k, init: g[k], placeholder: p, maxlength: 300, rows: 2, 'data-first': k === 'finish' })))),
     h('footer', {}, h('span', { class: 'gap' }), h('button', { class: 'btn primary' }, 'Save'))), { wide: true }));
 }
 function workBack(g) {
@@ -81,7 +81,7 @@ function main(g) {
   return [h('section', { class: 'goal-hero' }, h('div', {}, h('p', { class: 'kicker' }, icon('goals', 18), [g.area, when].filter(Boolean).join(', ')), h('h1', {}, g.title), g.why && h('p', { class: 'why' }, g.why),
     h('div', { class: 'row' }, button('Change', () => editGoal(g), ''), button('I did it', async () => { if (await patch(g, { status: 'done' })) toast('You finished it. Take a minute with that.', () => patch(g, { status: 'active' })); }, ''), button('Park it', async () => { if (await patch(g, { status: 'parked', look_again: addDays(S.today, 91) })) toast('Parked.', () => patch(g, { status: 'active' })); }, 'ghost'))),
     h('div', { class: 'ring', role: 'img', 'aria-label': `${done} of ${g.steps.length} steps done` }, h('div', { class: 'tank' }, h('div', { class: 'liquid', style: { transform: `translateY(${100 - (g.steps.length ? (done / g.steps.length) * 92 : 0)}%)` } }, h('svg', { viewBox: '0 0 240 400', preserveAspectRatio: 'none' }, h('path', { d: 'M0 8 Q 15 0 30 8 T 60 8 T 90 8 T 120 8 T 150 8 T 180 8 T 210 8 T 240 8 V 400 H 0 Z', class: 'w1' })))), h('p', {}, h('b', {}, `${done} of ${g.steps.length}`), ' steps done'))),
-  h('dl', { class: 'sizes' }, PARTS.map(([k, l, p]) => h('div', { class: k }, h('dt', {}, l), h('dd', { class: g[k] ? '' : 'empty-val' }, g[k] || h('button', { type: 'button', class: 'linkish', onclick: () => editGoal(g) }, p))))), map(g)];
+  h('dl', { class: 'sizes' }, PARTS.map(([k, l, p]) => h('div', { key: k }, h('dt', {}, l), h('dd', { class: g[k] ? '' : 'empty-val' }, g[k] || h('button', { type: 'button', class: 'linkish', onclick: () => editGoal(g) }, p))))), map(g)];
 }
 
 export function goals() {
