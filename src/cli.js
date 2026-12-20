@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
@@ -68,7 +67,7 @@ export async function main(args) {
   if (cmd === 'where') return console.log(home());
   if (cmd === 'mcp') return (await import('./mcp.js')).serve();
   if (cmd === 'demo') {
-    process.env.DAYLEVEL_HOME = path.join(os.tmpdir(), `daylevel-demo-${os.userInfo().username}`);
+    process.env.DAYLEVEL_HOME = path.join(home(), 'demo');
     if (!(await findRunning())) { fs.rmSync(home(), { recursive: true, force: true }); const s = openStore(dbFile()); (await import('./sample.js')).fill(s); s.close(); }
     console.log('Demo plan: made-up data. Your own plan is not touched.');
     return start(open);

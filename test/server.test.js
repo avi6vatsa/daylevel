@@ -75,6 +75,12 @@ test('a redirect to an unsafe address is not followed', async t => {
   const { call } = await up(t, async () => new Response('', { status: 302, headers: { location: 'http://127.0.0.1/x' } }));
   assert.match((await call('POST', '/api/calendars', { url: 'https://a.example/x' })).body.error, /https/);
 });
+test('a public link cannot send the planner to something on the home network', async t => {
+  for (const to of ['https://127.0.0.1/x', 'https://192.168.1.1/x', 'https://[::1]/x', 'https://[::ffff:10.0.0.1]/x', 'https://0x7f000001/x']) {
+    const { call } = await up(t, async () => new Response('', { status: 302, headers: { location: to } }));
+    assert.match((await call('POST', '/api/calendars', { url: 'https://93.184.216.34/x' })).body.error, /unsafe/, to);
+  }
+});
 test('the page hears about changes made by another program', async t => {
   const { port, file } = await up(t);
   const heard = new Promise(ok => http.get({ host: '127.0.0.1', port, path: '/api/live' }, r => r.on('data', d => String(d).includes('changed') && ok(true))));
