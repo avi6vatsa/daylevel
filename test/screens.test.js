@@ -77,7 +77,7 @@ test('setup changes read plainly, and the setup card shows how far it got', asyn
   for (const x of [/Change your settings/, /Areas of life: .*Health.*Self, Family, Work/, /Day starts: +7 am +6 am/, /Track a number/, /2026 on a page, 2027/, /What worked: .*Walking/, /Set your main goal/, /Week 1: Buy shoes/]) assert.match(t, x);
   assert.doesNotMatch(t, /page:|year:/);
   const { setupProgress } = await import('../src/guide.js');
-  S.setup = setupProgress(store); S.data = { day: store.day(d), week: store.week(monday(d)) };
+  S.setup = setupProgress(store); S.data = { day: { ...store.day(d), events: [] }, week: store.week(monday(d)) };
   assert.match(text(V.today()), /Let your AI set up your plan/);
   S.suggestions = pending(store); assert.match(text(V.welcome()), /Set it up with my AI/);
 });
