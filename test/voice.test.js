@@ -109,7 +109,8 @@ test('removing a task or an area, or clearing review text, needs a tap', async (
   const t = store.addTask({ title: 'Call Mum', date: '2026-12-21' });
   store.saveWeek('2026-12-21', { win: 'Ran twice' });
   const areas = store.settings().areas;
-  for (const change of [{ type: 'remove_task', id: t.id }, { type: 'update_settings', areas: areas.slice(1) }, { type: 'update_week', monday: '2026-12-21', win: '' }]) {
+  store.saveWeek('2026-12-21', { didnt: 'Slept late', scores: { [areas[0]]: 7 } });
+  for (const change of [{ type: 'remove_task', id: t.id }, { type: 'update_settings', areas: areas.slice(1) }, { type: 'update_week', monday: '2026-12-21', win: '' }, { type: 'update_week', monday: '2026-12-21', didnt: '   ' }, { type: 'update_week', monday: '2026-12-21', didnt: null }, { type: 'update_week', monday: '2026-12-21', scores: {} }]) {
     const s = await v.runTool(c, 'suggest_changes', { summary: 'x', changes: [change] });
     assert.ok(Number.isInteger(s.id), JSON.stringify(s));
     await assert.rejects(v.runTool(c, 'keep_change', { id: s.id }), /needs a tap/);

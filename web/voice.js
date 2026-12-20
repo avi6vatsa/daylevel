@@ -127,7 +127,7 @@ function point(part) {
 }
 async function keepCard(id) {
   // A tap is the person's own yes, so it goes through the planner's normal accept.
-  try { await api('POST', `/api/suggestions/${id}/accept`, {}); heardAt = Date.now(); mark(id, 'kept'); tell(`(I tapped Keep on card ${id}.)`); }
+  try { await api('POST', `/api/suggestions/${id}/accept`, {}); mark(id, 'kept'); tell(`(I tapped Keep on card ${id}.)`); }
   catch (e) { toast(e.message); }
 }
 async function changeCard(id) {

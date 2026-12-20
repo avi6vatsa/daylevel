@@ -10,7 +10,10 @@ import { accept, withdraw, pending } from './suggestions.js';
 /** Changes that are hard to take back. The voice can suggest them, but only a tap keeps them. */
 const tapOnly = c => ['remove_task', 'remove_step', 'close_week', 'add_goal'].includes(c.type) || (c.type === 'update_goal' && 'status' in c)
   || (c.type === 'update_settings' && Array.isArray(c.areas) && (c._before?.areas || []).some(a => !c.areas.includes(a)))
-  || (c.type === 'update_week' && (() => { const old = JSON.parse(c._before?.data || '{}'); return Object.entries(c).some(([k, v]) => v === '' && old[k]); })());
+  || (c.type === 'update_week' && (() => { const old = JSON.parse(c._before?.data || '{}'); return Object.entries(c).some(([k, v]) => k !== 'type' && k !== 'monday' && clears(old[k], v)); })());
+/** True when something the person filled in would end up empty or lose parts. */
+const blank = v => v == null || (typeof v === 'string' && !v.trim()) || (typeof v === 'object' && !Object.keys(v).length);
+const clears = (was, now) => !blank(was) && (blank(now) || (typeof was === 'object' && !Array.isArray(was) && Object.keys(was).some(k => blank(now?.[k]) && !blank(was[k]))));
 
 export const CALLS_URL = 'https://api.openai.com/v1/realtime/calls';
 export const MODELS = ['gpt-realtime-2.1', 'gpt-realtime'];
