@@ -17,6 +17,7 @@ async function finish(t, done) {
   const r = await patchTask(t, { done });
   if (r && done) toast(t.kind === 'one' ? 'That was the one that mattered. Done.' : 'Done.', () => patchTask(t, { done: false }));
 }
+const moveTo = async (t, d) => { if (await patchTask(t, { date: d })) toast(d === addDays(S.today, 1) ? 'Moved to tomorrow.' : `Moved to ${fmt(d)}.`, () => patchTask(t, { date: t.date, start: t.start })); };
 const busy = (day, skip) => [...day.events.filter(e => !e.allDay), ...day.keep.filter(t => t.start != null && t.id !== skip).map(t => ({ start: t.start, end: t.start + t.showMinutes }))];
 export function placeFor(t) {
   const { day } = S.data, { dayStart, dayEnd } = S.settings;
@@ -50,7 +51,7 @@ function dragTask(e, t) {
     label: t.showTitle, over: (x, y) => { markDay(x, y); preview(x, y, t); },
     drop: async (x, y) => {
       const d = dayAt(x, y);
-      if (d && d !== S.date) { if (await patchTask(t, { date: d })) toast(`Moved to ${fmt(d, { weekday: 'long' })}.`, () => patchTask(t, { date: t.date, start: t.start })); return; }
+      if (d && d !== S.date) return moveTo(t, d);
       const at = minuteAt(x, y, t); if (at !== null) patchTask(t, { start: at, date: S.date });
     }, end: clearMarks,
   });
@@ -103,7 +104,7 @@ function tray(day) {
   if (!day.aside.length) return null;
   const open = S.ui.tray ?? true;
   return h('section', { class: 'tray' }, h('header', {}, h('h3', {}, `Set aside for a ${LEVEL_INFO[day.level].name.toLowerCase()} day`), h('p', {}, 'Nothing is lost. These come back if your level goes up.')),
-    open && h('ul', {}, day.aside.map(t => h('li', { key: t.id }, h('span', {}, t.title), button('Keep today', () => patchTask(t, { forced: true }), 'small'), button('Tomorrow', async () => { const d = addDays(S.date, 1); if (await patchTask(t, { date: d })) toast('Moved to tomorrow.', () => patchTask(t, { date: t.date })); }, 'small')))),
+    open && h('ul', {}, day.aside.map(t => h('li', { key: t.id }, h('span', {}, t.title), button('Keep today', () => patchTask(t, { forced: true }), 'small'), button('Tomorrow', async () => { const d = addDays(S.date, 1); moveTo(t, d); }, 'small')))),
     day.aside.length > 1 && button('Move them all to tomorrow', async () => { for (const t of day.aside) await api('PATCH', `/api/tasks/${t.id}`, { date: addDays(S.date, 1) }).catch(e => toast(e.message)); refresh(); }, 'small ghost'));
 }
 function loose(day) {
@@ -113,7 +114,7 @@ function loose(day) {
     h('span', {}, t.title, t.from && h('small', {}, `from ${t.from}`)), button('Do it today', () => patchTask(t, { date: S.date }), 'small'),
     iconButton('x', `Let go of ${t.title}`, async () => { if (await act('DELETE', `/api/tasks/${t.id}`)) toast('Let go.', () => act('POST', '/api/tasks', restore(t))); })))));
 }
-const restore = t => Object.fromEntries(['title', 'small', 'tiny', 'date', 'start', 'minutes', 'kind', 'priority', 'goal_id', 'step_id'].map(k => [k, t[k]])) && { title: t.title, small: t.small, tiny: t.tiny, date: t.date, start: t.start, minutes: t.minutes, kind: t.kind, priority: t.priority, goal_id: t.goal_id, step_id: t.step_id, done: !!t.done };
+const restore = t => ({ title: t.title, small: t.small, tiny: t.tiny, date: t.date, start: t.start, minutes: t.minutes, kind: t.kind, priority: t.priority, goal_id: t.goal_id, step_id: t.step_id, done: !!t.done });
 
 export function editTask(t) {
   const isNew = !t.id;
@@ -142,7 +143,7 @@ function span(day) {
 function blockDrag(e, t) {
   const grab = (e.clientY - e.currentTarget.getBoundingClientRect().top) / PX;
   drag(e, { label: t.showTitle, over: (x, y) => { markDay(x, y); preview(x, y, t, grab); }, end: clearMarks, drop: (x, y) => {
-    const d = dayAt(x, y); if (d && d !== S.date) return patchTask(t, { date: d });
+    const d = dayAt(x, y); if (d && d !== S.date) return moveTo(t, d);
     const at = minuteAt(x, y, t, grab);
     if (at === null) { patchTask(t, { start: null }).then(r => r && toast('Taken off the day\'s times.', () => patchTask(t, { start: t.start }))); } else if (at !== t.start) patchTask(t, { start: at });
   } });

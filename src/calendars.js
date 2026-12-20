@@ -18,15 +18,17 @@ export function checkLink(link) {
 const PRIVATE = new net.BlockList();
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['192.0.0.0', 24], ['198.18.0.0', 15], ['224.0.0.0', 3]]) PRIVATE.addSubnet(a, n, 'ipv4');
 for (const [a, n] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['2002::', 16]]) PRIVATE.addSubnet(a, n, 'ipv6');
-export async function isPrivate(url) {
+/** 'private', 'public', or 'unknown' when the name can't be looked up. */
+export async function reach(url) {
   const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
   const ips = net.isIP(host) ? [{ address: host, family: net.isIP(host) }] : await dns.lookup(host, { all: true }).catch(() => []);
-  return !ips.length || ips.some(i => PRIVATE.check(i.address, i.family === 6 ? 'ipv6' : 'ipv4'));
+  if (!ips.length) return 'unknown';
+  return ips.some(i => PRIVATE.check(i.address, i.family === 6 ? 'ipv6' : 'ipv4')) ? 'private' : 'public';
 }
 
 export async function fetchCalendar(link, fetcher = fetch) {
   let url = checkLink(link);
-  const typedPrivate = () => isPrivate(checkLink(link)), signal = AbortSignal.timeout(15000);
+  const atHome = await reach(url) === 'private', signal = AbortSignal.timeout(15000);
   try {
     for (let hop = 0; hop < 6; hop++) {
       const r = await fetcher(url, { redirect: 'manual', signal, headers: { accept: 'text/calendar, */*;q=0.5' } });
@@ -34,7 +36,7 @@ export async function fetchCalendar(link, fetcher = fetch) {
         // People do host calendars at home, so a private address typed in is fine. Being sent to one by someone else's site is not.
         const next = checkLink(new URL(r.headers.get('location'), url).href);
         // Every hop is https, so even if a name changes address after this check, the device there can't present that name's certificate.
-        if (await isPrivate(next) && !(await typedPrivate())) throw new Problem('The calendar link points somewhere unsafe, so it was not opened.');
+        if (!atHome && await reach(next) !== 'public') throw new Problem('The calendar link points somewhere unsafe, so it was not opened.');
         url = next; continue;
       }
       if (r.status === 404 || r.status === 401 || r.status === 403) throw new Problem("The calendar link didn't work. It may have been reset, or it isn't the private address.");
