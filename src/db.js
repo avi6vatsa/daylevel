@@ -40,6 +40,8 @@ CREATE TABLE calendars (
 CREATE TABLE suggestions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, source TEXT NOT NULL, summary TEXT NOT NULL,
   reason TEXT NOT NULL DEFAULT '', changes TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', resolved INTEGER);
+`, `
+CREATE TABLE year_pages (year INTEGER NOT NULL, page TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', rev INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (year, page));
 `];
 
 export function openDb(file) {

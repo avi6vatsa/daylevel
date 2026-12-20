@@ -3,6 +3,7 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { LEVELS, KINDS, PRIORITIES, shapeDay } from '../shared/levels.js';
 import { today, isDate, addDays, monday, weekDays, goalWeek } from '../shared/dates.js';
+import { pages, fieldsOf, checkinFor } from '../shared/year.js';
 
 /** A problem the person (or their AI) can fix. Shown to them as written. */
 export class Problem extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
@@ -208,8 +209,9 @@ export function openStore(file, { now = () => new Date() } = {}) {
     const g = activeGoal(), n = g?.start ? goalWeek(g.start, mon) : 0;
     const st = g ? steps(g.id) : [];
     const nextN = g?.start ? goalWeek(g.start, addDays(mon, 7)) : 0;
+    const c = checkinFor(mon), page = x => ({ ...x, data: yearPage(x.year, x.page) });
     return {
-      ...weekRow(mon), days, measures: measures(),
+      ...weekRow(mon), days, measures: measures(), checkin: c && { back: page(c.back), plan: page(c.plan) },
       undone: all('SELECT * FROM tasks WHERE date BETWEEN ? AND ? AND done=0 ORDER BY date,id', mon, addDays(mon, 6)),
       goal: g && { ...g, week: n, steps: st.filter(s => s.week === n), nextWeek: nextN, nextSteps: st.filter(s => !s.done && s.week <= nextN && nextN <= 13) },
       scoreHistory: all(`SELECT monday, data FROM weeks WHERE monday<=? ORDER BY monday DESC LIMIT 13`, mon).map(r => ({ monday: r.monday, scores: JSON.parse(r.data).scores || {} })).reverse(),
@@ -280,15 +282,50 @@ export function openStore(file, { now = () => new Date() } = {}) {
     run(`INSERT INTO meta VALUES ('settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, JSON.stringify(s));
     return s;
   });
-  /** A renamed area keeps its past scores and its goals. */
+  /** A renamed area keeps its past scores, its goals and what the year planner says about it. */
   function renameArea(from, to) {
     run('UPDATE goals SET area=? WHERE area=?', to, from);
+    for (const r of all('SELECT year, page, data FROM year_pages')) {
+      const d = JSON.parse(r.data); let moved = false;
+      for (const p of ['area:', 'score:']) if (d[p + from] !== undefined) { d[p + to] = d[p + from]; delete d[p + from]; moved = true; }
+      if (moved) run('UPDATE year_pages SET data=?, rev=rev+1 WHERE year=? AND page=?', JSON.stringify(d), r.year, r.page);
+    }
     for (const w of all('SELECT monday, data FROM weeks')) {
       const d = JSON.parse(w.data); if (d.scores?.[from] === undefined) continue;
       d.scores[to] = d.scores[from]; delete d.scores[from];
       run('UPDATE weeks SET data=? WHERE monday=?', JSON.stringify(d), w.monday);
     }
   }
+
+  // ---- the year planner
+  const KIND = {
+    text: text(2000), state: maybe(oneOf(['done', 'moving', 'stuck'])), score: maybe(int(1, 10)), done: (v, k) => !!flag(v, k),
+    money: (v, k) => { if (v === null || v === '') return null; if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) >= 1e12) throw new Problem(`"${k}" must be an amount in dollars, or empty.`); return Math.round(v * 100) / 100; },
+  };
+  const yearOk = y => int(2000, 2100)(y, 'year');
+  const pageDef = (y, id) => { const p = pages(yearOk(y), settings().areas).find(x => x.id === id); if (!p) throw new Problem(`The year planner has no page called "${id}".`, 404); return p; };
+  const yearPage = (y, id) => JSON.parse(one('SELECT data FROM year_pages WHERE year=? AND page=?', y, id)?.data || '{}');
+  const year = y => ({ year: yearOk(y), pages: Object.fromEntries(all('SELECT page, data FROM year_pages WHERE year=?', y).map(r => [r.page, JSON.parse(r.data)])) });
+  const saveYearPage = (y, id, input) => db.tx(() => {
+    const kinds = Object.fromEntries(fieldsOf(pageDef(y, id)).map(x => [x.k, x.kind])), d = yearPage(y, id);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Problem('Expected a set of fields.');
+    for (const [k, v] of Object.entries(input)) {
+      if (!kinds[k]) throw new Problem(`That page has no box called "${k}".`);
+      const out = KIND[kinds[k]](v, k);
+      if (out === null || out === '' || out === false) delete d[k]; else d[k] = out;
+    }
+    run('INSERT INTO year_pages (year,page,data) VALUES (?,?,?) ON CONFLICT(year,page) DO UPDATE SET data=excluded.data, rev=rev+1', y, id, JSON.stringify(d));
+    return d;
+  });
+  /** Each line in an area of the goal map becomes a goal idea, unless it's already there. */
+  const ideasFromMap = (y, a) => db.tx(() => {
+    pageDef(y, 'map');
+    if (!settings().areas.includes(a)) throw new Problem(`There is no area called "${a}".`);
+    const lines = (yearPage(y, 'map')[`area:${a}`] || '').split('\n').map(l => l.replace(/^\s*[-*•\d.)]+\s*/, '').trim().slice(0, 200)).filter(Boolean);
+    let added = 0;
+    for (const title of new Set(lines)) if (!one(`SELECT id FROM goals WHERE title=? COLLATE NOCASE AND status<>'dropped'`, title)) { addGoal({ title, area: a, status: 'idea' }); added++; }
+    return { added, lines: lines.length };
+  });
 
   /** One backup per day, the last 14 kept. */
   function backup(dir) {
@@ -302,7 +339,7 @@ export function openStore(file, { now = () => new Date() } = {}) {
   /** Everything the person typed, without calendar links. */
   const exportAll = () => ({
     app: 'Daylevel', exported: now().toISOString(), settings: settings(),
-    ...Object.fromEntries(['goals', 'steps', 'tasks', 'days', 'habits', 'habit_log', 'weeks', 'measures', 'readings'].map(t => [t, all(`SELECT * FROM ${t}`)])),
+    ...Object.fromEntries(['goals', 'steps', 'tasks', 'days', 'habits', 'habit_log', 'weeks', 'measures', 'readings', 'year_pages'].map(t => [t, all(`SELECT * FROM ${t}`)])),
   });
 
   return {
@@ -312,7 +349,7 @@ export function openStore(file, { now = () => new Date() } = {}) {
     addStep, updateStep: (id, d) => change('steps', id, clean('steps', d)), deleteStep: id => remove('steps', id),
     habits, addHabit, updateHabit: (id, d) => change('habits', id, clean('habits', d)), toggleHabit,
     measures, addMeasure, archiveMeasure, setReading, week, saveWeek, finishReview,
-    settings, saveSettings, backup, exportAll,
+    settings, saveSettings, backup, exportAll, year, yearPage, saveYearPage, ideasFromMap,
     blocks: () => all('SELECT * FROM tasks WHERE date IS NOT NULL AND start IS NOT NULL ORDER BY date,start'),
   };
 }
