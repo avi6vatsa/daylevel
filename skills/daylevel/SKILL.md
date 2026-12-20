@@ -16,6 +16,10 @@ A planner on the person's own computer. Each morning they choose a level (full, 
 - If a tool says something can't work, fix that change and send it again.
 - No tools available? Say the planner isn't connected and point them to Settings, Your AI.
 
+## New, or setting up
+
+Call `get_started` and follow its script. It explains each part and asks one question at a time.
+
 ## Open it
 
 Call `open_planner`. It starts the app if it isn't running.

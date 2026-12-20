@@ -29,10 +29,10 @@ function calendars() {
 function ai() {
   const c = S.data.connect, cmd = `${q(c.command)} ${q(c.script)} mcp`, tab = S.ui.ai || 'claude';
   const T = {
-    claude: ['Claude Code', `claude mcp add --scope user daylevel -- ${cmd}`, 'Run this once in a terminal, then start a new Claude Code session. If you installed the plugin, this is already done.'],
-    codex: ['Codex', `codex mcp add daylevel -- ${cmd}`, 'Run this once in a terminal. It also covers the Codex app on this computer.'],
+    claude: ['Claude Code', `claude mcp add --scope user daylevel -- ${cmd}`, 'Run this once in a terminal, then start a new Claude Code session. If you installed the plugin, this is already done. Then type /daylevel:start to set up your plan with it.'],
+    codex: ['Codex', `codex mcp add daylevel -- ${cmd}`, 'Run this once in a terminal. It also covers the Codex app on this computer. Then say "set up my Daylevel planner".'],
     other: ['Another app', JSON.stringify({ mcpServers: { daylevel: { command: c.command, args: [c.script, 'mcp'] } } }, null, 2), 'For any app that can run a local MCP server, including the Claude desktop app and Grok\'s coding app. Add this to its MCP settings.'],
-    chat: ['ChatGPT or Grok chat', null, 'These run on the internet, so they can\'t reach a planner on your computer. Use "Ask your AI" and choose the chat option: copy a request, paste the answer back.'],
+    chat: ['ChatGPT or Grok chat', null, 'These run on the internet, so they can\'t reach a planner on your computer. Use "Ask your AI" and choose the chat option: copy a request, paste the answer back. To set up your whole plan this way, choose "Set up my planner" there.'],
   }[tab];
   return h('section', { class: 'set', id: 'ai' }, h('h2', {}, 'Your AI'), h('p', { class: 'lead' }, 'It can read your plan and suggest changes. Nothing changes until you accept. It can\'t see your calendar links. Anything it reads is handled by that AI company under your settings with them.'),
     h('div', { class: 'panel' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which AI app?' }, [['claude', 'Claude'], ['codex', 'Codex'], ['other', 'Another app'], ['chat', 'ChatGPT or Grok chat']].map(([k, n]) => h('button', { type: 'button', class: tab === k ? 'on' : '', 'aria-pressed': tab === k ? 'true' : 'false', onclick: () => { S.ui.ai = k; render(); } }, n))), h('p', {}, T[2]), T[1] && [h('pre', {}, T[1]), button('Copy', () => copy(T[1]), 'primary small')]));

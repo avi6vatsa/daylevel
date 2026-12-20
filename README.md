@@ -51,6 +51,16 @@ node bin/daylevel.js demo
 
 **ChatGPT or Grok in the browser.** They can't reach your computer. Press *Ask your AI*, choose the chat option, copy the request and paste the answer back. It becomes a suggestion like any other.
 
+## Set it up with your AI
+
+Most people have never planned like this, so your AI can walk you through it. It acts as a mentor: it explains each part, asks you one question at a time, and fills in your plan as you answer. You accept each part in the app, so nothing goes in without you seeing it.
+
+- **Claude Code:** type `/daylevel:start`.
+- **Codex, or another connected app:** say "set up my Daylevel planner".
+- **ChatGPT or Grok:** press *Ask your AI*, choose *Set up my planner* and the chat option, then copy the request into the chat. After each part it gives you a block to paste back.
+
+It goes through: about you, your areas of life and the numbers you track, last year on a page, three years on, the goal map, picking one goal head to head, shaping that goal, its 13 weeks, habits at four levels, and your first week. You can stop any time and pick up where you left off. Until it's finished, Today shows how far you got.
+
 Then say things like "plan my day, I'm running on empty" or "help me with my Sunday review".
 
 ## Show your calendar
