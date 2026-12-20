@@ -12,7 +12,23 @@ export const CHANGES = {
   remove_step: { what: 'Remove a step', table: 'steps', run: (s, { id }) => s.deleteStep(id) },
   add_habit: { what: 'Add a habit', run: (s, d) => s.addHabit(d) },
   update_week: { what: 'Fill in a Sunday review', run: (s, { monday, ...d }) => s.saveWeek(monday, d) },
+  add_goal: { what: 'Set your main goal', run: (s, { steps = [], main = true, status: _s, ...d }) => s.db.tx(() => {
+    if (!Array.isArray(steps) || steps.length > 39) throw new Problem('"steps" must be a list of up to 39 steps.');
+    const g = s.addGoal({ ...d, status: 'idea' });
+    for (const st of steps) s.addStep(g.id, st && typeof st === 'object' ? st : {});
+    return main ? s.updateGoal(g.id, { status: 'active' }) : g;
+  }) },
+  add_measure: { what: 'Track a number', run: (s, { name, unit }) => {
+    if (s.measures().some(m => m.name.toLowerCase() === String(name ?? '').trim().toLowerCase())) throw new Problem(`"${name}" is already being tracked.`);
+    return s.addMeasure({ name, unit });
+  } },
+  update_settings: { what: 'Change your settings', run: (s, d) => {
+    for (const k of Object.keys(d)) if (!SETTINGS.includes(k)) throw new Problem(`Your AI can change ${SETTINGS.join(', ')} in settings, not "${k}".`);
+    return s.saveSettings({ ...d, ...(d.name ? { setup: true } : {}) });
+  } },
+  update_year: { what: 'Fill in the year planner', run: (s, { year, page, ...d }) => s.saveYearPage(year, page, d) },
 };
+const SETTINGS = ['name', 'areas', 'dayStart', 'dayEnd'];
 class Undo extends Error {}
 
 function apply(store, c) {
@@ -43,6 +59,11 @@ function names(store, c) {
 }
 function target(store, c) {
   if (c.type === 'update_week') return store.one('SELECT * FROM weeks WHERE monday=?', String(c.monday)) || { rev: 0 };
+  if (c.type === 'update_settings') { const s = store.settings(), mine = Object.fromEntries(SETTINGS.map(k => [k, s[k]])); return { ...mine, rev: JSON.stringify(mine) }; }
+  if (c.type === 'update_year') {
+    if (!Number.isInteger(c.year)) throw new Problem('"year" must be a year like 2027.');
+    return { ...store.yearPage(c.year, String(c.page)), rev: store.one('SELECT rev FROM year_pages WHERE year=? AND page=?', c.year, String(c.page))?.rev || 0 };
+  }
   return CHANGES[c.type].table ? store.get(CHANGES[c.type].table, c.id) : null;
 }
 const short = (v, n, k) => { if (typeof v !== 'string' || !v.trim()) throw new Problem(`"${k}" can't be empty.`); return v.trim().slice(0, n); };
@@ -62,7 +83,7 @@ export function suggest(store, { source, summary, reason = '', changes }) {
           const t = target(store, c);
           if (t && c.type.startsWith('update_')) {
             const now = c.type === 'update_week' ? JSON.parse(t.data || '{}') : t;
-            if (!Object.keys(c).some(k => !['type', 'id', 'monday'].includes(k) && JSON.stringify(c[k]) !== JSON.stringify(now[k]) && !(typeof c[k] === 'boolean' && +c[k] === now[k]))) throw new Problem("it wouldn't change anything.");
+            if (!Object.keys(c).some(k => !['type', 'id', 'monday', 'year', 'page'].includes(k) && JSON.stringify(c[k]) !== JSON.stringify(now[k]) && !(typeof c[k] === 'boolean' && +c[k] === now[k]))) throw new Problem("it wouldn't change anything.");
           }
           saved.push({ ...Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_'))), _rev: t ? t.rev : null, _before: t, _names: names(store, c) });
         } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; }

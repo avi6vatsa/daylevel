@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openStore } from '../src/store.js';
+import { suggest, accept, pending } from '../src/suggestions.js';
+
+const fresh = () => openStore(':memory:', { now: () => new Date('2026-12-21T09:00:00') });
+const one = (s, changes) => suggest(s, { source: 'AI', summary: 'Setup', changes });
+
+test('settings: name and areas, with what they were before', () => {
+  const s = fresh(), areas = ['Self', 'Family', 'Work'];
+  const { id } = one(s, [{ type: 'update_settings', name: 'Sam', areas, dayStart: 6 }]);
+  assert.deepEqual(pending(s)[0].changes[0]._before.areas, ['Health', 'Mind', 'Family', 'Friends', 'Work', 'Money', 'Home', 'Joy']);
+  assert.equal(s.settings().name, '');
+  accept(s, id); const st = s.settings();
+  assert.deepEqual([st.name, st.areas, st.dayStart, st.setup], ['Sam', areas, 6, true]);
+  assert.throws(() => one(s, [{ type: 'update_settings', name: 'Sam' }]), /wouldn't change anything/);
+  assert.throws(() => one(s, [{ type: 'update_settings', setup: false }]), /not "setup"/);
+});
+test('settings changed by hand after the suggestion are not overwritten', () => {
+  const s = fresh(), { id } = one(s, [{ type: 'update_settings', name: 'Sam' }]);
+  s.saveSettings({ name: 'Alex' }); assert.equal(accept(s, id).done, 0); assert.equal(s.settings().name, 'Alex');
+});
+test('numbers: four at most, no repeats, refused before accepting', () => {
+  const s = fresh();
+  accept(s, one(s, ['Runs', 'Pages', 'Weight'].map(name => ({ type: 'add_measure', name }))).id);
+  assert.throws(() => one(s, [{ type: 'add_measure', name: 'runs' }]), /already being tracked/);
+  assert.throws(() => one(s, [{ type: 'add_measure', name: 'Sleep' }, { type: 'add_measure', name: 'Water' }]), /Change 2: Four numbers/);
+});
+test('a main goal arrives with its steps and parks the old one, saying so', () => {
+  const s = fresh(), old = s.addGoal({ title: 'Old' }); s.updateGoal(old.id, { status: 'active' });
+  const { id } = one(s, [{ type: 'add_goal', title: 'Run 10 km', area: 'Health', finish: '10 km, no walking', floor: 'Shoes on', first_step: 'Find the shoes', steps: [{ week: 1, title: 'Buy shoes' }, { week: 13, title: 'Run it' }] }]);
+  assert.deepEqual(pending(s)[0].changes[0]._also, ['Parks your goal "Old"']);
+  accept(s, id); const g = s.activeGoal();
+  assert.equal(g.title, 'Run 10 km'); assert.deepEqual(s.goals().find(x => x.id === g.id).steps.map(x => x.week), [1, 13]);
+  assert.equal(s.get('goals', old.id).status, 'parked');
+  assert.throws(() => one(s, [{ type: 'add_goal', title: 'X', steps: [{ week: 20, title: 'Late' }] }]), /week/);
+});
+test('year pages: filled in, refused when wrong, skipped when edited meanwhile', () => {
+  const s = fresh();
+  const { id } = one(s, [{ type: 'update_year', year: 2027, page: 'lastyear', worked: 'Walking', didnt: 'Late nights' }]);
+  accept(s, id); assert.deepEqual(s.yearPage(2027, 'lastyear'), { worked: 'Walking', didnt: 'Late nights' });
+  assert.throws(() => one(s, [{ type: 'update_year', year: 2027, page: 'nope', a: 'b' }]), /no page/);
+  assert.throws(() => one(s, [{ type: 'update_year', year: '2027', page: 'lastyear', worked: 'x' }]), /year like 2027/);
+  assert.throws(() => one(s, [{ type: 'update_year', year: 2027, page: 'lastyear', worked: 'Walking' }]), /wouldn't change anything/);
+  const later = one(s, [{ type: 'update_year', year: 2027, page: 'lastyear', worked: 'Walking more' }]);
+  s.saveYearPage(2027, 'lastyear', { learned: 'Typed by hand' }); assert.equal(accept(s, later.id).done, 0);
+});
