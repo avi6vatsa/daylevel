@@ -5,7 +5,7 @@ import { drag, hold } from '../drag.js';
 import { LEVELS, LEVEL_INFO, KIND_INFO, KINDS, PRIORITIES, PRIORITY_INFO, habitText } from '/shared/levels.js';
 import { addDays, monday, weekDays, fmt, clock, length, nowMinutes } from '/shared/dates.js';
 import { findGap, columns } from '/shared/gaps.js';
-import { suggestionStrip, askAi } from './suggestions.js';
+import { suggestionStrip, setupCard, askAi } from './suggestions.js';
 
 const PX = 1.05; // pixels per minute
 export async function loadToday() {
@@ -242,7 +242,7 @@ export function today() {
       h('div', { class: 'top-right' }, h('div', { class: 'strip', role: 'group', 'aria-label': 'This week' }, iconButton('left', 'Week before', () => go('today', addDays(S.date, -7))),
         weekDays(monday(S.date)).map(d => { const w = week.days.find(x => x.date === d); return h('button', { key: d, type: 'button', 'data-day': d, class: `${d === S.date ? 'on' : ''} ${d === S.today ? 'is-today' : ''}`, 'aria-current': d === S.date ? 'date' : null, 'aria-label': `${fmt(d)}${w.level ? `, ${LEVEL_INFO[w.level].name}` : ''}`, onclick: () => go('today', d) }, h('span', {}, fmt(d, { weekday: 'short' })), h('b', {}, +d.slice(8)), tiny(w.level)); }), iconButton('right', 'Week after', () => go('today', addDays(S.date, 7)))),
         button([icon('suggestions', 18), 'Ask your AI'], () => askAi('day', S.date), 'ai'))),
-    suggestionStrip(),
+    suggestionStrip(), setupCard(),
     h('div', { class: 'board' }, h('div', { class: 'left' }, h('div', { class: 'hero', key: 'hero' }, tank(day), oneThing(day)), lists(day), tray(day), loose(day), habits(day), evening(day)), timeline(day)),
   ];
 }

@@ -14,7 +14,7 @@ const PAGES = [['today', 'Today', today], ['goals', 'Goals', goals], ['year', 'Y
 function page() {
   const stopped = () => [h('h1', {}, 'Daylevel isn\'t running'), h('p', {}, 'Start it again, then try once more.'), button('Try again', refresh, 'primary')];
   if (!S.settings) return h('main', { id: 'main', class: 'stopped' }, S.offline && stopped());
-  if (!S.settings.setup) return [welcome(), S.dialog?.()];
+  if (!S.settings.setup && !S.suggestions.length) return [welcome(), S.dialog?.()];
   const view = PAGES.find(p => p[0] === S.route)[2];
   return [
     h('nav', { class: 'rail', 'aria-label': 'Main' },

@@ -45,3 +45,31 @@ test('year pages: filled in, refused when wrong, skipped when edited meanwhile',
   const later = one(s, [{ type: 'update_year', year: 2027, page: 'lastyear', worked: 'Walking more' }]);
   s.saveYearPage(2027, 'lastyear', { learned: 'Typed by hand' }); assert.equal(accept(s, later.id).done, 0);
 });
+
+import { setupProgress, gettingStarted } from '../src/guide.js';
+import { chatPrompt } from '../src/prompts.js';
+
+test('setup progress starts at the beginning and moves on as parts are accepted', () => {
+  const s = fresh(); let p = setupProgress(s);
+  assert.deepEqual([p.next, p.done, p.of, p.year], ['about', 0, 9, 2027]);
+  accept(s, one(s, [{ type: 'update_settings', name: 'Sam' }, { type: 'add_measure', name: 'Runs' }]).id);
+  assert.equal(setupProgress(s).next, 'lastyear');
+  accept(s, one(s, [{ type: 'update_year', year: 2027, page: 'lastyear', worked: 'a', didnt: 'b', learned: 'c', proudest: 'd' }]).id);
+  p = setupProgress(s); assert.equal(p.parts.find(x => x.id === 'lastyear').done, true, JSON.stringify(s.yearPage(2027, 'lastyear')));
+  assert.equal(p.next, 'threeyears');
+  accept(s, one(s, [{ type: 'add_goal', title: 'Run 10 km', steps: [1, 2, 3].map(week => ({ week, title: `Run week ${week}` })) }]).id);
+  p = setupProgress(s); assert.deepEqual(['goal', 'weeks'].map(id => p.parts.find(x => x.id === id).done), [true, true]);
+});
+test('get_started hands over the script, where they are, and the real box names', () => {
+  const s = fresh(), g = gettingStarted(s);
+  assert.match(g.script, /One question at a time/);
+  assert.equal(g.progress.next, 'about');
+  const map = g.year_pages_to_fill.find(p => p.page === 'map');
+  assert.ok(map.boxes.some(b => b.key === 'area:Health'));
+  assert.ok(g.year_pages_to_fill.find(p => p.page === 'lastyear').boxes.length >= 4);
+});
+test('the copy-and-paste version carries the script and the setup changes', () => {
+  const s = fresh(), t = chatPrompt(s, null, 'setup', '2026-12-21');
+  assert.match(t, /planning mentor/); assert.match(t, /"type":"add_goal"/); assert.match(t, /"next": "about"/);
+  assert.match(chatPrompt(s, null, 'connected-setup', '2026-12-21'), /get_started/);
+});

@@ -1,4 +1,5 @@
 import { Problem } from './store.js';
+import { pages } from '../shared/year.js';
 
 // What an AI may ask for. Each one becomes real only when the person accepts it.
 export const CHANGES = {
@@ -54,6 +55,8 @@ function applyWatched(store, c) {
 }
 /** Names for the ids a change mentions, so a person can read it. */
 function names(store, c) {
+  if (c.type === 'update_year') { const p = pages(c.year, store.settings().areas).find(x => x.id === c.page); return { page: p.title, labels: Object.fromEntries(p.groups.flatMap(g => g.fields.map(f => [f.k, g.title ? `${g.title}: ${f.label}` : f.label]))) }; }
+  if (CHANGES[c.type].table === undefined && !c.goal_id && !c.step_id) return {};
   const step = c.step_id ? store.get('steps', c.step_id) : CHANGES[c.type].table === 'steps' ? store.get('steps', c.id) : null, goal = c.goal_id || (CHANGES[c.type].table === 'steps' ? step.goal_id : null);
   return { goal: goal ? store.get('goals', goal).title : undefined, step: c.step_id ? step.title : undefined };
 }
@@ -62,6 +65,7 @@ function target(store, c) {
   if (c.type === 'update_settings') { const s = store.settings(), mine = Object.fromEntries(SETTINGS.map(k => [k, s[k]])); return { ...mine, rev: JSON.stringify(mine) }; }
   if (c.type === 'update_year') {
     if (!Number.isInteger(c.year)) throw new Problem('"year" must be a year like 2027.');
+    if (!pages(c.year, store.settings().areas).some(x => x.id === c.page)) throw new Problem(`The year planner has no page called "${c.page}". Use a page id from get_started.`);
     return { ...store.yearPage(c.year, String(c.page)), rev: store.one('SELECT rev FROM year_pages WHERE year=? AND page=?', c.year, String(c.page))?.rev || 0 };
   }
   return CHANGES[c.type].table ? store.get(CHANGES[c.type].table, c.id) : null;

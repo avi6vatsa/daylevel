@@ -7,6 +7,7 @@ import { calendarTools } from './calendars.js';
 import { exportIcs } from './ics.js';
 import { suggest, accept, reject, pending, recent } from './suggestions.js';
 import { chatPrompt, readAnswer } from './prompts.js';
+import { setupProgress } from './guide.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const SAFE = {
@@ -31,7 +32,7 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {
 
   const routes = [
     ['GET', /^\/api\/health$/, () => ({ app: APP, version: VERSION, plan: planId() })],
-    ['GET', /^\/api\/state$/, () => ({ today: store.today(), settings: store.settings(), suggestions: pending(store), version: VERSION })],
+    ['GET', /^\/api\/state$/, () => ({ today: store.today(), settings: store.settings(), suggestions: pending(store), setup: setupProgress(store), version: VERSION })],
     ['GET', /^\/api\/day\/([\d-]+)$/, (_, d) => withEvents(d)],
     ['PATCH', /^\/api\/day\/([\d-]+)$/, (b, d) => store.setDay(d, b)],
     ['POST', /^\/api\/tasks$/, b => store.addTask(b)],
@@ -69,7 +70,7 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir } = {
     ['POST', /^\/api\/suggestions\/paste$/, b => suggest(store, { source: 'Pasted answer', ...readAnswer(b.text) })],
     ['POST', /^\/api\/suggestions\/(\d+)\/accept$/, (b, i) => accept(store, id(i), b.pick ?? null)],
     ['POST', /^\/api\/suggestions\/(\d+)\/reject$/, (_, i) => reject(store, id(i))],
-    ['GET', /^\/api\/prompt\/(day|goal|review|year|connected-day|connected-goal|connected-review|connected-year)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
+    ['GET', /^\/api\/prompt\/(day|goal|review|year|connected-day|connected-goal|connected-review|connected-year|setup|connected-setup)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
     ['GET', /^\/api\/connect$/, () => ({ command: nodePath(), script: path.join(ROOT, 'bin', 'daylevel.js') })],
   ];
   const files = {

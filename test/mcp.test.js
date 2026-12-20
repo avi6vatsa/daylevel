@@ -18,7 +18,7 @@ test('says hello and lists its tools', async () => {
   assert.equal(hi.result.protocolVersion, '2025-06-18');
   assert.equal((await h({ id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } })).result.protocolVersion, '2025-11-25');
   assert.equal(await h({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
-  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['read_planner', 'read_goals', 'read_week', 'read_year', 'list_suggestions', 'suggest_changes', 'open_planner']);
+  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['get_started', 'read_planner', 'read_goals', 'read_week', 'read_year', 'list_suggestions', 'suggest_changes', 'open_planner']);
   assert.equal((await h({ id: 3, method: 'resources/list' })).error.code, -32601);
   assert.equal((await h({ id: 4, method: 'tools/call', params: { name: 'constructor' } })).error.code, -32602);
 });
@@ -60,4 +60,11 @@ test('works as a real program, and prints nothing but answers', async () => {
   const a = out.trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(a.map(x => x.id), [1, null, 2]); assert.equal(err, '');
   fs.rmSync(dir, { recursive: true });
+});
+
+test('get_started tells the AI where the person is and what to do', async () => {
+  const { h } = set(), g = (await call(h, 'get_started')).data;
+  assert.equal(g.progress.next, 'about'); assert.match(g.script, /suggest_changes/);
+  const init = (await h({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'x' } } })).result;
+  assert.match(init.instructions, /get_started/);
 });

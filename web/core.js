@@ -42,7 +42,7 @@ export async function refresh() {
     // A new day starts once you stop typing in the old one.
     const late = S.date === S.today && st.today !== S.today && route === 'today';
     if (late && !typing()) { S.date = st.today; S.today = st.today; return refresh(); }
-    Object.assign(S, { settings: st.settings, suggestions: st.suggestions, today: late ? S.today : st.today, data, offline: false });
+    Object.assign(S, { settings: st.settings, suggestions: st.suggestions, setup: st.setup, today: late ? S.today : st.today, data, offline: false });
     const unsaved = drafts.size;
     if (unsaved && await flush() && drafts.size < unsaved) return refresh();
   } catch (e) { if (mine !== turn) return; if (!e.offline) toast(e.message); }
