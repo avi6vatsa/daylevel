@@ -1,5 +1,6 @@
 import { Problem } from './store.js';
 import { pages } from '../shared/year.js';
+import { fromZone, isDate } from '../shared/dates.js';
 
 // What an AI may ask for. Each one becomes real only when the person accepts it.
 export const CHANGES = {
@@ -81,10 +82,38 @@ function target(store, c) {
 }
 const short = (v, n, k) => { if (typeof v !== 'string' || !v.trim()) throw new Problem(`"${k}" can't be empty.`); return v.trim().slice(0, n); };
 
-export function suggest(store, { source, summary, reason = '', changes }) {
+/** A time given in another time zone becomes the person's own time before anything else sees it. */
+function zoned(store, c) {
+  if (!c || typeof c !== 'object' || c.tz == null) return c;
+  if (c.type !== 'add_task' && c.type !== 'update_task') throw new Problem('"tz" only works on add_task and update_task.');
+  try { new Intl.DateTimeFormat('en-US', { timeZone: String(c.tz) }); } catch { throw new Problem(`"${c.tz}" isn't a time zone. Use a name like America/New_York.`); }
+  const date = c.date ?? (c.type === 'update_task' ? store.get('tasks', c.id)?.date : null);
+  if (!isDate(date) || !Number.isInteger(c.start) || c.start < 0 || c.start > 1435) throw new Problem('With "tz", give a date and a start time.');
+  const { tz, ...rest } = c;
+  return { ...rest, ...fromZone(date, c.start, String(tz)) };
+}
+/** What a change touches, so two waiting suggestions that change the same thing can be spotted. */
+function touches(c) {
+  if (!c || typeof c !== 'object') return null;
+  if (c.type === 'update_year') return `year ${c.year} ${c.page}`;
+  if (c.type === 'update_week' || c.type === 'close_week') return `week ${c.monday}`;
+  if (c.type === 'update_settings') return 'settings';
+  if (c.type === 'set_level') return `day ${c.date}`;
+  if (c.type === 'log_number') return `number ${c.measure_id} ${c.monday}`;
+  return CHANGES[c.type]?.table && c.id != null ? `${CHANGES[c.type].table} ${c.id}` : null;
+}
+
+export function suggest(store, { source, summary, reason = '', changes, replaces = [] }) {
   if (!Array.isArray(changes) || !changes.length) throw new Problem('A suggestion needs at least one change.');
   if (changes.length > 60) throw new Problem('Keep a suggestion to 60 changes or fewer, so it can be read before accepting.');
-  if (store.one(`SELECT count(*) n FROM suggestions WHERE status='pending'`).n >= 20) throw new Problem('There are already 20 suggestions waiting. Ask the person to go through those first.');
+  const old = [...new Set([replaces].flat().filter(x => x != null))];
+  for (const id of old) {
+    const s = Number.isInteger(id) ? store.one('SELECT status FROM suggestions WHERE id=?', id) : null;
+    if (!s) throw new Problem(`There is no suggestion ${id} to replace.`);
+    if (s.status !== 'pending') throw new Problem(`Suggestion ${id} was already ${s.status}, so it can't be replaced. Read the planner again and suggest only what's still needed.`);
+  }
+  if (store.one(`SELECT count(*) n FROM suggestions WHERE status='pending'`).n - old.length >= 20) throw new Problem('There are already 20 suggestions waiting. Ask the person to go through those first.');
+  changes = changes.map((c, i) => { try { return zoned(store, c); } catch (e) { if (e instanceof Problem) throw new Problem(`Change ${i + 1}: ${e.message}`); throw e; } });
   const saved = [];
   // Try every change for real, then undo it all. Anything that can't work is caught now, not when the person taps Accept.
   try {
@@ -106,9 +135,18 @@ export function suggest(store, { source, summary, reason = '', changes }) {
       throw new Undo();
     });
   } catch (e) { if (!(e instanceof Undo)) throw e; }
-  const r = store.run('INSERT INTO suggestions (created,source,summary,reason,changes) VALUES (?,?,?,?,?)',
-    Date.now(), short(source, 40, 'source'), short(summary, 160, 'summary'), String(reason ?? '').slice(0, 1200), JSON.stringify(saved));
-  return { id: Number(r.lastInsertRowid), status: 'waiting for the person to accept or reject' };
+  const id = store.db.tx(() => {
+    const r = store.run('INSERT INTO suggestions (created,source,summary,reason,changes) VALUES (?,?,?,?,?)',
+      Date.now(), short(source, 40, 'source'), short(summary, 160, 'summary'), String(reason ?? '').slice(0, 1200), JSON.stringify(saved));
+    for (const o of old) store.run(`UPDATE suggestions SET status='replaced', resolved=? WHERE id=? AND status='pending'`, Date.now(), o);
+    return Number(r.lastInsertRowid);
+  });
+  const mine = new Set(changes.map(touches).filter(Boolean));
+  const overlaps = pending(store).filter(p => p.id !== id && p.changes.some(c => mine.has(touches(c)))).map(p => p.id);
+  return {
+    id, status: 'waiting for the person to accept or reject', ...(old.length ? { replaced: old } : {}),
+    ...(overlaps.length ? { overlaps, note: `Suggestion ${overlaps.join(' and ')} changes the same things. Once one is accepted, the other's changes there are skipped. If this is a newer version, send it again with replaces: [${overlaps.join(', ')}]; otherwise tell the person which to accept first.` } : {}),
+  };
 }
 
 const read = r => ({ ...r, changes: JSON.parse(r.changes) });

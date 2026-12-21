@@ -52,7 +52,7 @@ export function suggestions() {
   const { pending = [], recent = [] } = S.data;
   return [h('header', { class: 'top' }, h('div', {}, h('h1', {}, 'Suggestions'), h('p', { class: 'lead' }, 'Your AI can suggest. Only you can change the plan.')), button([icon('suggestions', 18), 'Ask your AI'], () => askAi('day', S.today), 'ai')),
     pending.length ? pending.map(card) : h('section', { class: 'nothing' }, h('h2', {}, 'Nothing waiting'), h('p', {}, 'Ask your AI to plan a day, break your goal into steps, or go through your week. What it suggests shows up here.'), button('Connect Claude, Codex or another app', () => go('settings'), 'ghost')),
-    recent.length > 0 && h('section', { class: 'recent' }, h('h3', {}, 'Earlier'), recent.map(s => h('details', { key: s.id }, h('summary', {}, h('span', {}, s.summary), h('em', {}, s.status === 'withdrawn' ? 'not kept' : s.status)), h('ul', { class: 'changes' }, s.changes.map((c, i) => change(c, i, s, false))))))];
+    recent.length > 0 && h('section', { class: 'recent' }, h('h3', {}, 'Earlier'), recent.map(s => h('details', { key: s.id }, h('summary', {}, h('span', {}, s.summary), h('em', {}, s.status === 'withdrawn' ? 'not kept' : s.status === 'replaced' ? 'replaced by a newer version' : s.status)), h('ul', { class: 'changes' }, s.changes.map((c, i) => change(c, i, s, false))))))];
 }
 
 const JOB = { setup: 'Set up my planner', day: 'Plan this day', goal: 'Break my goal into steps', review: 'Help with my review', year: 'Help with my year' };
