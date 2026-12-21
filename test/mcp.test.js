@@ -18,7 +18,7 @@ test('says hello and lists its tools', async () => {
   assert.equal(hi.result.protocolVersion, '2025-06-18');
   assert.equal((await h({ id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } })).result.protocolVersion, '2025-11-25');
   assert.equal(await h({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
-  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['get_started', 'read_planner', 'read_goals', 'read_week', 'read_year', 'list_suggestions', 'suggest_changes', 'open_planner']);
+  assert.deepEqual((await h({ id: 2, method: 'tools/list' })).result.tools.map(t => t.name), ['get_started', 'read_planner', 'read_goals', 'read_week', 'read_year', 'list_suggestions', 'suggest_changes', 'save_calendar', 'open_planner']);
   assert.equal((await h({ id: 3, method: 'resources/list' })).error.code, -32601);
   assert.equal((await h({ id: 4, method: 'tools/call', params: { name: 'constructor' } })).error.code, -32602);
 });
@@ -67,4 +67,21 @@ test('get_started tells the AI where the person is and what to do', async () => 
   assert.equal(g.progress.next, 'about'); assert.match(g.script, /suggest_changes/);
   const init = (await h({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'x' } } })).result;
   assert.match(init.instructions, /get_started/);
+});
+
+test('an AI can copy in calendar events it reads elsewhere, and a second send replaces the first', async () => {
+  const { openStore } = await import('../src/store.js'); const { calendarTools } = await import('../src/calendars.js');
+  const store = openStore(':memory:', { now: () => new Date('2027-01-05T09:00:00') }), cal = calendarTools(store);
+  const at = new Date(Date.UTC(2027, 0, 5, 4, 0)); // 9:30 am in India
+  assert.deepEqual(cal.fromAi({ name: 'Google Calendar', events: [
+    { title: 'Call with Devin', start: '2027-01-05T09:30:00+05:30', end: '2027-01-05T10:30:00+05:30', location: 'Zoom' },
+    { title: 'Trip', start: '2027-01-05', end: '2027-01-06' }] }), { saved: 2, calendar: 'Google Calendar' });
+  const day = cal.dayEvents('2027-01-05');
+  assert.equal(day.length, 2);
+  const timed = day.find(e => !e.allDay); assert.equal(timed.title, 'Call with Devin'); assert.equal(timed.start, at.getHours() * 60 + at.getMinutes()); assert.equal(timed.location, 'Zoom');
+  assert.equal(cal.dayEvents('2027-01-06').filter(e => e.allDay).length, 1, 'the last day of an all-day event counts');
+  cal.fromAi({ name: 'Google Calendar', events: [{ title: 'Only this', start: '2027-01-05T12:00:00Z', end: '2027-01-05T13:00:00Z' }] });
+  assert.equal(cal.list().length, 1); assert.deepEqual(cal.dayEvents('2027-01-05').map(e => e.title), ['Only this']);
+  assert.throws(() => cal.fromAi({ name: 'X', events: [{ title: 'No zone', start: '2027-01-05T09:00:00' }] }), /offset/);
+  assert.throws(() => cal.fromAi({ name: '', events: [] }), /name/);
 });

@@ -84,6 +84,36 @@ export function calendarTools(store, { fetcher = fetch } = {}) {
   }
   const remove = id => { store.get('calendars', id); store.run('DELETE FROM calendars WHERE id=?', id); return list(); };
 
+  /** Events an AI read through its own calendar connection. Each send replaces the last one for that calendar name. */
+  function fromAi({ name, events }) {
+    const label = String(name || '').trim().slice(0, 60);
+    if (!label) throw new Problem('Give the calendar a name, like "Google Calendar".');
+    if (!Array.isArray(events) || events.length > 3000) throw new Problem('"events" must be a list of up to 3,000 events.');
+    const esc = v => String(v ?? '').slice(0, 300).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v).replace(/-/g, '') : null;
+    const utc = v => { const t = Date.parse(v); if (!Number.isFinite(t) || !/[zZ]|[+-]\d\d:?\d\d$/.test(String(v))) return null; return new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''); };
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daylevel//From your AI//EN'];
+    events.forEach((e, i) => {
+      if (!e || typeof e !== 'object' || !String(e.title ?? '').trim()) throw new Problem(`Event ${i + 1} needs a title.`);
+      const allDay = day(e.start);
+      const s = allDay || utc(e.start), en = allDay ? (day(e.end) || allDay) : utc(e.end ?? e.start);
+      if (!s || !en) throw new Problem(`Event ${i + 1}: give start and end as a date like 2027-01-04 (all day) or a time with its offset, like 2027-01-04T09:00:00+05:30.`);
+      const endDay = allDay ? addDays(day(e.end) ? String(e.end) : String(e.start), 1).replace(/-/g, '') : en;
+      lines.push('BEGIN:VEVENT', `UID:ai-${i}-${s}@daylevel`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
+        allDay ? `DTSTART;VALUE=DATE:${s}` : `DTSTART:${s}`, allDay ? `DTEND;VALUE=DATE:${endDay}` : `DTEND:${en}`, `SUMMARY:${esc(e.title)}`, ...(e.location ? [`LOCATION:${esc(e.location)}`] : []), 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    const raw = lines.join('\r\n'); check(raw);
+    const had = store.one('SELECT id,synced FROM calendars WHERE name=? AND url IS NULL', label);
+    if (had) store.run(`UPDATE calendars SET raw=?, synced=?, error='' WHERE id=?`, raw, Math.max(Date.now(), (had.synced || 0) + 1), had.id); // a new stamp, so nothing old is read from memory
+    else {
+      if (store.all('SELECT id FROM calendars').length >= 12) throw new Problem('Twelve calendars is the limit.');
+      const used = store.all('SELECT color FROM calendars').map(c => c.color);
+      store.run('INSERT INTO calendars (name,url,color,raw,synced) VALUES (?,?,?,?,?)', label, null, COLORS.find(c => !used.includes(c)) || COLORS[0], raw, Date.now());
+    }
+    return { saved: events.length, calendar: label };
+  }
+
   function windowFor(cal, month) {
     const key = `${cal.id}|${cal.synced}|${month}`;
     if (!cache.has(key)) {
@@ -107,5 +137,5 @@ export function calendarTools(store, { fetcher = fetch } = {}) {
         ...(e.allDay ? {} : { start: e.start <= from ? 0 : mins(e.start), end: e.end >= to ? 1440 : Math.max(mins(e.end), mins(Math.max(e.start, from)) + 15) }),
       }))).sort((x, y) => (x.start ?? -1) - (y.start ?? -1));
   }
-  return { list, add, sync, update, remove, dayEvents };
+  return { list, add, sync, update, remove, dayEvents, fromAi };
 }

@@ -4,6 +4,11 @@ import { addDays } from './dates.js';
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const KINDS = ['text', 'money', 'score', 'done', 'state'];
 export const START = ['lastyear', 'threeyears', 'map', 'oneline'];
+/** The rest of the year planner, in the order to fill it in after the core plan: only this quarter and this month. */
+export function yearSteps(today, y) {
+  const [ty, tm] = today.split('-').map(Number), m = ty < y ? 1 : ty > y ? 12 : tm, q = Math.ceil(m / 3);
+  return { month: m, ids: ['starting', 'befeel', 'oldnext', 'standards', 'oneline', `q${q}`, `m${String(m).padStart(2, '0')}`, 'cost', 'money', 'health', 'people', 'trips', 'play', 'bingo'] };
+}
 export const sections = y => [['start', 'Start here'], ['back', String(y - 1)], ['who', 'Who'], ['goals', 'Goals'], ['life', 'Life'], ['quarters', 'Quarters'], ['review', 'Review']];
 const p2 = n => String(n).padStart(2, '0');
 

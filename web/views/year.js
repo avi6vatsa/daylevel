@@ -1,7 +1,7 @@
 import { h } from '../dom.js';
 import { S, api, act, keep, typed, render, refresh, toast } from '../core.js';
 import { icon, button, iconButton, field, input, area, line } from '../ui.js';
-import { pages, sections, START, shownYear, progress, MONTHS } from '/shared/year.js';
+import { pages, sections, START, yearSteps, shownYear, progress, MONTHS } from '/shared/year.js';
 import { readNumber } from '/shared/numbers.js';
 import { askAi } from './suggestions.js';
 
@@ -77,11 +77,15 @@ export function year() {
   const y = Y.year, list = pages(y, S.settings.areas), data = id => Y.pages[id] || {}, sec = S.ui.ysec || 'start';
   const starts = START.map(id => list.find(p => p.id === id)), ready = starts.filter(p => progress(p, data(p.id)).done).length;
   const shift = n => { S.ui.year = y + n; refresh(); };
-  const open = (s, id) => { document.activeElement?.blur(); S.ui.ysec = s; render(); setTimeout(() => (id ? document.getElementById(`y-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : window.scrollTo({ top: 0 })), 30); };
+  const rest = yearSteps(S.today, y).ids.filter(id => !START.includes(id)).map(id => list.find(p => p.id === id)).filter(Boolean);
+  const step = (p, n) => { const pr = progress(p, data(p.id)); return h('li', { key: p.id, class: pr.done ? 'done' : '' }, h('i', {}, pr.done ? icon('check', 18) : n), h('div', {}, h('b', {}, p.title), h('small', {}, `${pr.filled} of ${pr.total} filled in`)), button(pr.done ? 'Look again' : 'Start', () => open(p.section, p.id), pr.done ? 'small ghost' : 'small primary')); };
+  const open = (s, id) => { document.activeElement?.blur(); S.ui.ysec = s; if (/^[qmr]\d/.test(id || '')) S.ui.yq = Math.ceil((id[0] === 'q' ? +id.slice(1) * 3 : +id.slice(1)) / 3); render(); setTimeout(() => (id ? document.getElementById(`y-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : window.scrollTo({ top: 0 })), 30); };
   const thisQ = +S.today.slice(0, 4) === y ? Math.ceil(+S.today.slice(5, 7) / 3) : 1, q = S.ui.yq || thisQ;
   const body = sec === 'start'
     ? h('section', { class: 'ypage start', key: 'start' }, h('h2', {}, `Set up ${y}`), h('p', {}, 'Look back once. Decide who you want to be. Then check in every month. Short on time? These four make a working plan.'),
-      h('ol', { class: 'ystart' }, starts.map((p, i) => { const pr = progress(p, data(p.id)); return h('li', { key: p.id, class: pr.done ? 'done' : '' }, h('i', {}, pr.done ? icon('check', 18) : i + 1), h('div', {}, h('b', {}, p.title), h('small', {}, `${pr.filled} of ${pr.total} filled in`)), button(pr.done ? 'Look again' : 'Start', () => open(p.section, p.id), pr.done ? 'small ghost' : 'small primary')); })),
+      h('ol', { class: 'ystart' }, starts.map((p, i) => step(p, i + 1))),
+      h('h3', { class: 'ystart-more' }, 'Then the rest of the year'), h('p', {}, 'Where you start, who you are becoming, this quarter and this month, money, health, people, trips, play and a bingo card. One page at a time; your AI can go through them with you.'),
+      h('ol', { class: 'ystart' }, rest.map((p, i) => step(p, starts.length + i + 1))),
       h('p', { class: 'hint' }, 'After that, each quarter gets one goal. On the last Sunday of each month, your review adds a short look back and a plan for the month ahead.'))
     : sec === 'quarters'
       ? [h('div', { class: 'seg yq', role: 'group', 'aria-label': 'Quarter', key: 'yq' }, [1, 2, 3, 4].map(n => h('button', { type: 'button', key: n, class: n === q ? 'on' : '', 'aria-pressed': n === q ? 'true' : 'false', onclick: () => { S.ui.yq = n; render(); } }, `Q${n}`))),

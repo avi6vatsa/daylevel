@@ -1,16 +1,10 @@
 // The guided setup: what's done so far, and the mentor's script for whichever AI is helping.
 import { readFileSync } from 'node:fs';
-import { pages, progress, shownYear } from '../shared/year.js';
+import { pages, progress, shownYear, yearSteps } from '../shared/year.js';
 import { monday } from '../shared/dates.js';
 
 export const SCRIPT = readFileSync(new URL('./mentor.md', import.meta.url), 'utf8');
 const ASK = ['lastyear', 'threeyears', 'map'];
-const p2 = n => String(n).padStart(2, '0');
-/** The rest of the year planner, in the order the mentor goes through it once setup is done. Only this quarter and this month. */
-function restOfYear(today, y) {
-  const [ty, tm] = today.split('-').map(Number), m = ty < y ? 1 : tm, q = Math.ceil(m / 3);
-  return { month: m, ids: ['starting', 'befeel', 'oldnext', 'standards', 'oneline', `q${q}`, `m${p2(m)}`, 'cost', 'money', 'health', 'people', 'trips', 'play', 'bingo'] };
-}
 const boxes = (x, month) => x.groups.flatMap(g => g.fields
   .filter(f => ['text', 'money', 'score'].includes(f.kind) && (x.id !== 'money' || f.kind === 'text' || f.k.startsWith(`${month}_`)))
   .map(f => ({ key: f.k, label: g.title ? `${g.title}: ${f.label}` : f.label, hint: f.hint || undefined, kind: f.kind === 'text' ? undefined : f.kind === 'money' ? 'number, US dollars' : 'score, 1 to 10' })));
@@ -36,7 +30,7 @@ export function setupProgress(store) {
 
 /** Everything an AI needs to run the setup interview. */
 export function gettingStarted(store) {
-  const s = store.settings(), p = setupProgress(store), y = p.year, ps = pages(y, s.areas), Y = store.year(y).pages, rest = restOfYear(store.today(), y);
+  const s = store.settings(), p = setupProgress(store), y = p.year, ps = pages(y, s.areas), Y = store.year(y).pages, rest = yearSteps(store.today(), y);
   const planner = rest.ids.map(id => ps.find(x => x.id === id)).filter(Boolean).map(x => ({ page: x.id, title: x.title, done: progress(x, Y[x.id] || {}).done }));
   return {
     today: store.today(), name: s.name || null, areas: s.areas, day: { starts: s.dayStart, ends: s.dayEnd }, numbers: store.measures().map(m => m.name),
