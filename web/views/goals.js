@@ -104,7 +104,7 @@ function card(g) {
   const w = goalWeek(g.start, S.today), done = g.steps.filter(s => s.done).length;
   return h('button', { type: 'button', class: 'goal-card', onclick: () => openGoal(g.id) },
     h('span', { class: 'kicker' }, icon('goals', 16), ['Main goal', g.area, w >= 1 && w <= 13 && `week ${w} of 13`].filter(Boolean).join(', ')),
-    h('strong', {}, g.title), g.finish && h('span', { class: 'finish' }, g.finish), h('span', { class: 'count' }, `${done} of ${g.steps.length} steps done`, icon('right', 16)));
+    h('strong', {}, g.title), g.finish && h('span', { class: 'finish' }, g.finish), h('span', { class: 'steps-done' }, `${done} of ${g.steps.length} steps done`, icon('right', 16)));
 }
 function byArea(list) {
   const areas = [...new Set([...S.settings.areas, ...list.map(x => x.area || 'Other')])];
