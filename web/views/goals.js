@@ -84,12 +84,45 @@ function main(g) {
   h('dl', { class: 'sizes' }, PARTS.map(([k, l, p]) => h('div', { key: k }, h('dt', {}, l), h('dd', { class: g[k] ? '' : 'empty-val' }, g[k] || h('button', { type: 'button', class: 'linkish', onclick: () => editGoal(g) }, p))))), map(g)];
 }
 
+// ---- moving between the list and one goal: #goals and #goals/<id>, so the browser's Back works too
+const shownId = () => +((globalThis.location?.hash || '').split('/')[1] || 0) || null;
+export const openGoal = id => { history.pushState(null, '', id ? `#goals/${id}` : '#goals'); window.scrollTo(0, 0); render(); };
+const back = () => h('nav', { class: 'crumb' }, button([icon('left', 18), 'All goals'], () => openGoal(null), 'ghost small'));
+const STATUS = { active: 'Main goal', idea: 'Waiting its turn', parked: 'Parked', done: 'Finished', dropped: 'Removed' };
+
+/** A goal that isn't the main one: everything about it, and a way to make it the main one. */
+function other(g) {
+  const makeMain = async () => { if (await act('POST', `/api/goals/${g.id}/choose`, { ids: [] })) { toast('This is your main goal now. The old one is parked, not gone.'); const n = S.data.goals.find(x => x.id === g.id); if (!n.finish) editGoal(n); } };
+  return [h('section', { class: 'goal-hero quiet' }, h('div', {}, h('p', { class: 'kicker' }, icon('goals', 18), [g.area, STATUS[g.status]].filter(Boolean).join(', ')), h('h1', {}, g.title), g.why && h('p', { class: 'why' }, g.why),
+    h('div', { class: 'row' }, g.status === 'done' ? button('Bring back', () => patch(g, { status: 'parked' }), '') : button('Make it my main goal', makeMain, 'primary'), button('Make it clear', () => editGoal(g), ''),
+      g.status !== 'done' && button('Remove', async () => { if (await patch(g, { status: 'dropped' })) { openGoal(null); toast('Removed.', () => patch(g, { status: g.status })); } }, 'ghost')))),
+  h('dl', { class: 'sizes' }, PARTS.map(([k, l, p]) => h('div', { key: k }, h('dt', {}, l), h('dd', { class: g[k] ? '' : 'empty-val' }, g[k] || h('button', { type: 'button', class: 'linkish', onclick: () => editGoal(g) }, p))))),
+  g.start && g.steps.length > 0 && map(g)];
+}
+
+function card(g) {
+  const w = goalWeek(g.start, S.today), done = g.steps.filter(s => s.done).length;
+  return h('button', { type: 'button', class: 'goal-card', onclick: () => openGoal(g.id) },
+    h('span', { class: 'kicker' }, icon('goals', 16), ['Main goal', g.area, w >= 1 && w <= 13 && `week ${w} of 13`].filter(Boolean).join(', ')),
+    h('strong', {}, g.title), g.finish && h('span', { class: 'finish' }, g.finish), h('span', { class: 'count' }, `${done} of ${g.steps.length} steps done`, icon('right', 16)));
+}
+function byArea(list) {
+  const areas = [...new Set([...S.settings.areas, ...list.map(x => x.area || 'Other')])];
+  return areas.map(a => [a, list.filter(x => (x.area || 'Other') === a)]).filter(([, l]) => l.length).map(([a, l]) => h('div', { key: a, class: 'area-group' }, h('h3', {}, a),
+    h('ul', { class: 'ideas' }, l.map(g => h('li', { key: g.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(g.id) }, h('strong', {}, g.title), h('small', {}, g.look_again ? (g.look_again <= S.today ? 'Time to look again' : `Look again ${day(g.look_again)}`) : STATUS[g.status])),
+      iconButton('x', `Remove ${g.title}`, async () => { if (await patch(g, { status: 'dropped' })) toast('Removed.', () => patch(g, { status: g.status })); }))))));
+}
+
 export function goals() {
   const all = S.data.goals; if (!all) return null;
   if (S.ui.match) return match(all);
+  const id = shownId(), shown = id && all.find(x => x.id === id);
+  if (id && shown) return [back(), shown.status === 'active' ? main(shown) : other(shown)];
   const g = all.find(x => x.status === 'active'), ideas = all.filter(x => ['idea', 'parked'].includes(x.status)), done = all.filter(x => x.status === 'done');
-  const choose = ideas.length > 1 && button(g ? 'Choose a new one' : `Choose one of ${ideas.length}`, () => startMatch([...ideas, ...(g ? [g] : [])]), g ? 'small' : 'primary big');
-  return [g ? main(g) : h('header', { class: 'top' }, h('div', {}, h('h1', {}, 'What do you want?'), h('p', { class: 'lead' }, 'Get it all out first. Then pairs go head to head until one is left.'))),
-    h('section', { class: 'park' }, g && h('header', {}, h('h2', {}, 'Not now'), h('p', {}, 'Off your mind, not off the list.'), choose), collect(ideas, !!g), !g && h('div', { class: 'row' }, choose, ideas.length === 1 && button('Make this my goal', async () => { if (await act('POST', `/api/goals/${ideas[0].id}/choose`, { ids: [] })) editGoal(S.data.goals.find(x => x.id === ideas[0].id)); }, 'primary big'))),
-    done.length > 0 && h('section', { class: 'park' }, h('h2', {}, 'Finished'), h('ul', { class: 'ideas won' }, done.map(x => h('li', { key: x.id }, icon('check'), h('strong', {}, x.title), button('Bring back', () => patch(x, { status: 'parked' }), 'small ghost')))))];
+  const choose = ideas.length > 1 && button(g ? 'Choose a new main goal' : `Choose one of ${ideas.length}`, () => startMatch([...ideas, ...(g ? [g] : [])]), g ? 'small' : 'primary big');
+  return [h('header', { class: 'top' }, h('div', {}, h('h1', {}, g ? 'Your goals' : 'What do you want?'), h('p', { class: 'lead' }, g ? 'One main goal gets your best hours. The rest wait here for their turn.' : 'Get it all out first. Then pairs go head to head until one is left.'))),
+    g && card(g),
+    h('section', { class: 'park' }, h('header', {}, h('h2', {}, g ? 'Waiting their turn' : 'Everything you want'), h('p', {}, 'Off your mind, not off the list. Open one to shape it.'), g && choose), collect([], !!g), byArea(ideas),
+      !g && h('div', { class: 'row' }, choose, ideas.length === 1 && button('Make this my goal', async () => { if (await act('POST', `/api/goals/${ideas[0].id}/choose`, { ids: [] })) editGoal(S.data.goals.find(x => x.id === ideas[0].id)); }, 'primary big'))),
+    done.length > 0 && h('section', { class: 'park' }, h('h2', {}, 'Finished'), h('ul', { class: 'ideas won' }, done.map(x => h('li', { key: x.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(x.id) }, icon('check'), h('strong', {}, x.title))))))];
 }

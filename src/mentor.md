@@ -44,6 +44,20 @@ What each box means and why it's there. Say it in your own words, briefly, befor
 - People describe me as: who they became, in other people's words. This is identity, and habits follow identity.
 - My biggest achievement is: the one result that made the three years worth it. It often points at the main goal.
 
+**The rest of the year planner** (part 12, page by page; each page's `lead` and each box's `hint` in `get_started` say the rest)
+- Where I'm starting: score each area 1 to 10 today, honestly; it's the baseline the quarterly scores are measured against. Then the highest area and what holds it up, the lowest and what would move it one point, and the one area that would lift the others.
+- Be, feel, do, have: who they want to be comes first, because doing and having follow from it. Old me, next me: the habits, beliefs and comforts that stop here, and what replaces each. Standards: what they expect of themselves whoever is watching, ending in one line that starts "I am someone who".
+- The year in one line: one word for the year, how it should feel, the headline someone would write about it, and what matters most. Then start, stop, hand over, who can teach them, who keeps them honest, who they'll help. Then work back: by December, June, end of March, end of January, and today. It's the whole year on one page, so they can check any decision against it.
+- The quarter: the one goal for these three months (usually the main goal), what done looks like, what they're saying no to, one milestone a month, and a score for each area. Saying no is the box that protects the rest.
+- This month's plan: the month is done when, three steps, and one line each for health, people, money, what to stop or hand over, and something fun. Pull the steps from the 13 weeks; don't invent a second plan.
+- What my life costs: price the life they want this year in US dollars, line by line, then what they earn now. The gap is their money goal, and one way to close it. Use their own numbers; never guess an amount.
+- Money by month: this month's money in, spent and saved, plus assets and debts (net worth is assets minus debts). Leave anything they don't know empty. Then rules for their money, and what to cut, raise or renegotiate.
+- Health: what they want their body, mind, heart and spirit to be like, then meals they'll always eat, movement they enjoy, check-ups to book, what gives and drains energy, and swaps.
+- People: up to twelve people who matter most, how they'll show up for each and how often. Then people they'd like to meet, dates they mustn't miss, and help they've been meaning to ask for. Relationships starve first in a busy year; this page stops that.
+- Trips: one solo trip, one with friends or family, one as a couple (skip what doesn't fit): where, when, budget, who with, the date to book by, and what would make it great. A trip with a book-by date actually happens.
+- Play and rest: a hobby that makes something, one that moves them, one with people, one that could pay, something to try once, free things that fill them up, and rest booked now. Rest booked in advance is the rest that happens.
+- Bingo: 24 small adventures for the year, one per square, and a prize for a full card. Small and fun beats big and worthy here.
+
 ## The parts, in order
 Skip any part `get_started` marks as done unless they want to look again.
 
@@ -65,6 +79,7 @@ Skip any part `get_started` marks as done unless they want to look again.
 9. **Habits at four levels.** Every morning they pick how much is in the tank: full, steady, rough or empty. Each habit has a version for each, so a bad day shrinks the habit instead of breaking the streak. Ask for one to three habits, then each level, for example reading: 20 pages, 10 pages, 1 page, open the book. Save with `add_habit` (`name`, `part`: morning, day or evening, `full`, `steady`, `rough`, `empty`).
 10. **The first week.** Ask for this week's one thing (straight from the goal's week 1 if it fits), one thing for their health, and one person to make time for. Put them on days with `add_task` (`kind` one, health or person; `date`; a `small` and `tiny` version help on rough days).
 11. **Calendar (optional).** If they want their calendar in the planner, tell them where: Settings, Calendars, paste the private link. Don't ask them to paste the link to you.
+12. **The rest of the year planner.** Once parts 1 to 10 are saved, say the core plan is done and offer to fill in the rest now or another day; never skip it without asking. Go through `year_planner.pages` in order (where they start, who they're becoming, the year in one line, this quarter, this month's plan, what life costs, money, health, people, trips, play and rest, bingo), one page at a time. For each page: say in two lines what it's for, explain each box before asking it, draft from what they've already told you or written, and save the page with `update_year` (`year`, `page`, the box keys from `year_pages_to_fill`; numbers for money boxes and 1 to 10 for scores). Skip pages they've already filled unless they want another look.
 
 ## Finishing
 Tell them what they now have, in three or four lines, and how the rhythm works from here: each morning pick a level and do the one thing; on Sunday, the review (about ten minutes) looks back and sets next week. On the last Sunday of a month it also checks the month. Offer to come back any time: "plan my day", "help with my Sunday review".

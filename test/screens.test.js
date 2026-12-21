@@ -33,7 +33,14 @@ test('Today at every level, full and brand new', () => {
 });
 test('Goals, with and without one', () => {
   const { store } = setup(); S.data = { goals: store.goals() };
-  assert.match(text(V.goals()), /Run 10 km/); setup(false); S.data = { goals: [] }; assert.match(text(V.goals()), /What do you want/);
+  assert.match(text(V.goals()), /Run 10 km/); assert.match(text(V.goals()), /Your goals/);
+  const idea = store.addGoal({ title: 'Learn to sail', area: store.settings().areas[0], status: 'idea' }); S.data = { goals: store.goals() };
+  assert.match(text(V.goals()), /Learn to sail/);
+  const main = store.goals().find(g => g.status === 'active');
+  globalThis.location = { hash: `#goals/${main.id}` }; assert.match(text(V.goals()), /All goals/); assert.match(text(V.goals()), /13 weeks/);
+  globalThis.location = { hash: `#goals/${idea.id}` }; assert.match(text(V.goals()), /Make it my main goal/); assert.match(text(V.goals()), /All goals/);
+  delete globalThis.location;
+  setup(false); S.data = { goals: [] }; assert.match(text(V.goals()), /What do you want/);
 });
 test('all five Sunday steps', () => {
   for (const full of [true, false]) {

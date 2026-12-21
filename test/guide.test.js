@@ -94,3 +94,16 @@ test('the day level, a weekly number and closing the week arrive as changes too'
   accept(s, close.id);
   assert.deepEqual(s.all("SELECT title FROM tasks WHERE origin LIKE 'review:%' ORDER BY id").map(t => t.title), ['Long run', 'Swim']);
 });
+
+test('after the setup parts, the rest of the year planner is laid out page by page', async () => {
+  const { gettingStarted } = await import('../src/guide.js');
+  const s = fresh(), d = gettingStarted(s);
+  assert.deepEqual(d.year_planner.pages.map(p => p.page), ['starting', 'befeel', 'oldnext', 'standards', 'oneline', 'q1', 'm01', 'cost', 'money', 'health', 'people', 'trips', 'play', 'bingo']);
+  assert.equal(d.year_planner.next, 'starting');
+  const money = d.year_pages_to_fill.find(p => p.page === 'money');
+  assert.deepEqual(money.boxes.map(b => b.key), ['1_in', '1_spent', '1_saved', '1_assets', '1_debts', 'rules', 'cut']);
+  assert.equal(d.year_pages_to_fill.find(p => p.page === 'cost').boxes[0].kind, 'number, US dollars');
+  const id = one(s, [{ type: 'update_year', year: 2027, page: 'oneline', word: 'Speed', feel: 'Free', headline: 'He shipped it', matters: 'People', start: 'Posting', stop: 'Delaying', handover: 'Ops', teach: 'Mentors' }]).id;
+  accept(s, id);
+  assert.equal(gettingStarted(s).year_planner.pages.find(p => p.page === 'oneline').done, true);
+});
