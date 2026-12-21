@@ -10,7 +10,9 @@ It runs on your computer and keeps your plan there. No account, no cloud, no tra
 
 ## Start it
 
-You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
+**The easy way: let your AI set it up.** Get the folder (download the zip and unpack it, or `git clone` this repo), open it in Claude Code, Codex or another coding AI, and say *"set this up for me"*. It reads `AGENTS.md`, checks what you need, starts the planner, connects itself, and then walks you through filling in your plan one question at a time.
+
+**Or do it yourself.** You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
 
 1. Download the zip and unpack it.
 2. Open **Start Daylevel.command** on a Mac, or **Start Daylevel.bat** on Windows. If a Mac blocks the file, use the command below instead.
