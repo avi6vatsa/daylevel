@@ -82,6 +82,8 @@ test('an AI can copy in calendar events it reads elsewhere, and a second send re
   assert.equal(cal.dayEvents('2027-01-06').filter(e => e.allDay).length, 1, 'the last day of an all-day event counts');
   cal.fromAi({ name: 'Google Calendar', events: [{ title: 'Only this', start: '2027-01-05T12:00:00Z', end: '2027-01-05T13:00:00Z' }] });
   assert.equal(cal.list().length, 1); assert.deepEqual(cal.dayEvents('2027-01-05').map(e => e.title), ['Only this']);
+  cal.fromAi({ name: 'Google Calendar', events: [{ title: 'Hi\rDTSTART:20270101T000000Z\rSUMMARY:Fake\u0007', start: '2027-01-05T12:00:00Z', end: '2027-01-05T13:00:00Z' }] });
+  assert.deepEqual(cal.dayEvents('2027-01-05').length, 1, 'a stray line break in a title cannot add another event');
   assert.throws(() => cal.fromAi({ name: 'X', events: [{ title: 'No zone', start: '2027-01-05T09:00:00' }] }), /offset/);
   assert.throws(() => cal.fromAi({ name: '', events: [] }), /name/);
 });

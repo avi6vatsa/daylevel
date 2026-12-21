@@ -89,7 +89,7 @@ export function calendarTools(store, { fetcher = fetch } = {}) {
     const label = String(name || '').trim().slice(0, 60);
     if (!label) throw new Problem('Give the calendar a name, like "Google Calendar".');
     if (!Array.isArray(events) || events.length > 3000) throw new Problem('"events" must be a list of up to 3,000 events.');
-    const esc = v => String(v ?? '').slice(0, 300).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const esc = v => String(v ?? '').slice(0, 300).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
     const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v).replace(/-/g, '') : null;
     const utc = v => { const t = Date.parse(v); if (!Number.isFinite(t) || !/[zZ]|[+-]\d\d:?\d\d$/.test(String(v))) return null; return new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''); };
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daylevel//From your AI//EN'];
