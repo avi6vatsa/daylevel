@@ -5,6 +5,7 @@ import { drag, hold } from '../drag.js';
 import { LEVELS, LEVEL_INFO, KIND_INFO, KINDS, PRIORITIES, PRIORITY_INFO, habitText } from '/shared/levels.js';
 import { addDays, monday, weekDays, fmt, clock, length, nowMinutes } from '/shared/dates.js';
 import { findGap, columns } from '/shared/gaps.js';
+import { openGoal } from './goals.js';
 import { suggestionStrip, setupCard, askAi } from './suggestions.js';
 
 const PX = 1.05; // pixels per minute
@@ -51,14 +52,41 @@ function tank(day) {
       LEVELS.map(l => h('label', { key: l, class: `${l} ${at === l ? 'on' : ''}`, title: LEVEL_INFO[l].rule }, h('input', { type: 'radio', name: 'level', value: l, checked: at === l, onchange: () => pick(l) }), h('i'), LEVEL_INFO[l].name))));
 }
 
+// ---- steps from the goals: each becomes a real task when it's ticked, given a time or moved
+const asTask = s => ({ step_id: s.id, goal_id: s.goal_id, title: s.title, showTitle: s.title, minutes: 30, showMinutes: 30, start: null, date: S.date, kind: 'todo', priority: 'should', small: '', tiny: '' });
+const take = (t, d) => act('POST', '/api/tasks', { title: t.title, date: S.date, kind: 'todo', minutes: t.minutes, step_id: t.step_id, goal_id: t.goal_id, ...d });
+async function tickStep(t) {
+  const r = await take(t, { done: true });
+  if (r) toast('Done. It is ticked on your goal too.', async () => { await act('PATCH', `/api/tasks/${r.id}`, { done: false }); await act('DELETE', `/api/tasks/${r.id}`); });
+}
+function timeStep(t) {
+  const at = placeFor(t); if (at === null) return toast('No gap of 30 min left. Move it to another day.');
+  return take(t, { start: at }).then(r => r && toast(`${t.title} is at ${clock(at)}.`, () => act('DELETE', `/api/tasks/${r.id}`)));
+}
+const goalLink = s => h('button', { type: 'button', class: 'linkish from-goal', title: s.goal, onclick: e => { e.stopPropagation(); go('goals'); openGoal(s.goal_id); } }, icon('goals', 13), s.goal);
+function stepLine(s) {
+  const t = asTask(s);
+  return h('li', { key: `s${s.id}`, class: `task from ${s.main ? 'main' : ''}`, onpointerdown: e => e.pointerType !== 'touch' && dragTask(e, t) },
+    h('button', { type: 'button', role: 'checkbox', 'aria-checked': 'false', 'aria-label': `${s.title}: done`, class: 'tick', onclick: () => tickStep(t) }, icon('check', 18)),
+    h('div', { class: 'what' }, h('button', { type: 'button', class: 'name', 'data-drag': true, onclick: () => editTask(t) }, s.title), h('span', { class: 'meta' }, goalLink(s), s.late && h('em', {}, 'from an earlier week'))),
+    iconButton('clock', `Find a time for ${s.title}`, () => timeStep(t)), iconButton('more', `Change ${s.title}`, () => editTask(t)),
+    h('span', { class: 'grip', 'aria-hidden': 'true', onpointerdown: e => { if (e.pointerType === 'touch') dragTask(e, t); } }, icon('grip', 18)));
+}
+function later(day) {
+  const { more, starts } = day.steps;
+  if (starts) return h('p', { class: 'hint' }, `Steps from your goals start showing here on ${fmt(starts)}.`);
+  return more.length > 0 && h('details', { class: 'more-steps', key: 'more-steps' }, h('summary', {}, `${more.length} more from your goals this week`), h('ul', {}, more.map(s => h('li', { key: s.id }, h('span', {}, s.title, h('small', {}, goalLink(s))), button(S.date === S.today ? 'Do it today' : 'Do it this day', () => take(asTask(s), {}), 'small')))));
+}
+
 // ---- tasks
 function dragTask(e, t) {
+  const put = d => (t.step_id && !t.id ? take(t, d) : patchTask(t, d));
   drag(e, {
     label: t.showTitle, over: (x, y) => { markDay(x, y); preview(x, y, t); },
     drop: async (x, y) => {
       const d = dayAt(x, y);
-      if (d && d !== S.date) return moveTo(t, d);
-      const at = minuteAt(x, y, t); if (at !== null) patchTask(t, { start: at, date: S.date });
+      if (d && d !== S.date) return t.id ? moveTo(t, d) : put({ date: d }).then(r => r && toast(`Moved to ${fmt(d)}.`, () => act('DELETE', `/api/tasks/${r.id}`)));
+      const at = minuteAt(x, y, t); if (at !== null) put({ start: at, date: S.date });
     }, end: clearMarks,
   });
 }
@@ -80,7 +108,7 @@ const tick = t => h('button', { type: 'button', role: 'checkbox', 'aria-checked'
 function row(t) {
   return h('li', { key: t.id, class: `task ${t.done ? 'done' : ''}`, onpointerdown: e => e.pointerType !== 'touch' && dragTask(e, t) },
     tick(t), h('div', { class: 'what', onclick: () => editTask(t) }, h('button', { type: 'button', class: 'name', 'data-drag': true }, t.showTitle),
-      h('span', { class: 'meta' }, t.showTitle !== t.title && h('em', {}, 'smaller size'), t.priority === 'must' && h('em', { class: 'must' }, 'has to happen'), t.start != null ? clock(t.start) : length(t.showMinutes))),
+      h('span', { class: 'meta' }, t.showTitle !== t.title && h('em', {}, 'smaller size'), t.priority === 'must' && h('em', { class: 'must' }, 'has to happen'), t.start != null ? clock(t.start) : length(t.showMinutes), t.step_id && t.goal && goalLink(t))),
     !t.done && t.start == null && iconButton('clock', `Find a time for ${t.showTitle}`, () => findTime(t)), iconButton('more', `Change ${t.showTitle}`, () => editTask(t)),
     h('span', { class: 'grip', 'aria-hidden': 'true', onpointerdown: e => { if (e.pointerType === 'touch') dragTask(e, t); } }, icon('grip', 18)));
 }
@@ -104,7 +132,7 @@ function oneThing(day) {
 function lists(day) {
   const of = k => day.keep.filter(t => t.kind === k);
   const group = (k, name, place) => h('section', { class: `group ${k}` }, h('h3', {}, icon(k, 19), name), h('ul', {}, of(k).map(row)), quickAdd(k, place));
-  return h('div', { class: 'lists', key: 'lists' }, h('div', { class: 'pair' }, group('health', 'Your health', 'Something good for your body'), group('person', 'Someone', 'A person to give time to')), group('todo', 'To-dos', 'Anything else'));
+  return h('div', { class: 'lists', key: 'lists' }, h('div', { class: 'pair' }, group('health', 'Your health', 'Something good for your body'), group('person', 'Someone', 'A person to give time to')), h('section', { class: 'group todo' }, h('h3', {}, icon('todo', 19), 'To-dos'), h('ul', {}, of('todo').map(row), day.steps.today.map(stepLine)), later(day), quickAdd('todo', 'Anything else')));
 }
 function tray(day) {
   if (!day.aside.length) return null;
@@ -130,11 +158,11 @@ export function editTask(t) {
   if (t.start != null && t.start % 15) times.push([t.start, clock(t.start)]);
   const save = async e => {
     e.preventDefault(); const f = new FormData(e.target), v = k => String(f.get(k) ?? '');
-    const d = { title: v('title'), date: v('date') || null, start: v('start') === '' ? null : +v('start'), minutes: +v('minutes'), kind: v('kind'), priority: v('priority'), small: v('small'), tiny: v('tiny') };
+    const d = { title: v('title'), date: v('date') || null, start: v('start') === '' ? null : +v('start'), minutes: +v('minutes'), kind: v('kind'), priority: v('priority'), small: v('small'), tiny: v('tiny'), ...(isNew && t.step_id ? { step_id: t.step_id, goal_id: t.goal_id } : {}) };
     if (await act(isNew ? 'POST' : 'PATCH', isNew ? '/api/tasks' : `/api/tasks/${t.id}`, d)) closeDialog();
   };
   const mins = [5, 10, 15, 20, 25, 30, 45, 60, 75, 90, 120, 150, 180, 240]; if (!mins.includes(t.minutes)) mins.push(t.minutes);
-  dialog(() => sheet(isNew ? 'New task' : 'Change this', h('form', { onsubmit: save },
+  dialog(() => sheet(isNew && !t.step_id ? 'New task' : 'Change this', h('form', { onsubmit: save },
     field('What', input({ name: 'title', init: t.title, required: true, maxlength: 200, 'data-first': true })),
     h('div', { class: 'cols' }, field('Day', input({ type: 'date', name: 'date', init: t.date || '' })), field('Time', select(null, times, { name: 'start', init: t.start ?? '' })), field('Length', select(null, mins.sort((a, b) => a - b).map(m => [m, length(m)]), { name: 'minutes', init: t.minutes }))),
     h('div', { class: 'cols' }, field('Kind', select(null, KINDS.map(k => [k, KIND_INFO[k].name]), { name: 'kind', init: t.kind })), field('How firm', select(null, PRIORITIES.map(p => [p, PRIORITY_INFO[p]]), { name: 'priority', init: t.priority }))),

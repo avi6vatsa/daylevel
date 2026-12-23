@@ -9,9 +9,12 @@ export function fill(s) {
   s.updateGoal(g.id, { status: 'active', start });
   [[1, 'Buy shoes that fit', 1], [1, 'Run and walk for 15 minutes, twice', 1], [2, 'Three run-walks of 20 minutes', 1], [3, 'Run 2 km without stopping', 0], [3, 'Find a flat 5 km route', 0], [4, 'Ask Priya to join on Saturdays', 0], [5, 'Run 4 km without stopping', 0], [7, 'Run 5 km, any speed', 0], [9, 'Add one longer, slower run', 0], [10, 'Run 8 km', 0], [12, 'An easy week, short runs only', 0], [13, 'Run the 10 km', 0]]
     .forEach(([week, title, done]) => { const x = s.addStep(g.id, { week, title }); if (done) s.updateStep(x.id, { done: true }); });
-  for (const [title, area, status] of [['Redo the home office', 'Home', 'parked'], ['Learn to cook five proper dinners', 'Joy', 'parked'], ['Save three months of rent', 'Money', 'idea'], ['See my brother every month', 'Family', 'idea']]) s.addGoal({ title, area, status, look_again: status === 'parked' ? addDays(start, 91) : null });
+  for (const [title, area, status] of [['Redo the home office', 'Home', 'parked'], ['Learn to cook five proper dinners', 'Joy', 'parked'], ['See my brother every month', 'Family', 'idea']]) s.addGoal({ title, area, status, look_again: status === 'parked' ? addDays(start, 91) : null });
+  const next = s.goals().find(x => x.id === g.id).steps.find(x => !x.done);
+  const side = s.addGoal({ title: 'Save three months of rent', area: 'Money', status: 'idea', start, finish: 'The savings account shows three months of rent', why: 'So a bad month is only a bad month.', routine: 'Every payday, before anything else', floor: 'Move 20 across', target: 'Move 200 across', stretch: 'Move 300 across', first_step: 'Open the banking app' });
+  [[1, 'Open a separate savings account', 1], [2, 'Set up a payday transfer', 1], [3, 'Cancel two subscriptions', 0], [3, 'Compare phone plans', 0], [5, 'Sell the old bike', 0], [8, 'One month of rent saved', 0], [13, 'Three months of rent saved', 0]].forEach(([week, title, done]) => { const x = s.addStep(side.id, { week, title }); if (done) s.updateStep(x.id, { done: true }); });
   const add = (o, d = t) => s.addTask({ date: d, ...o });
-  add({ title: 'Run 2 km without stopping', small: 'Once around the block', tiny: 'Put my running shoes on', kind: 'one', minutes: 45, goal_id: g.id });
+  add({ title: 'Run 2 km without stopping', small: 'Once around the block', tiny: 'Put my running shoes on', kind: 'one', minutes: 45, goal_id: g.id, step_id: next.id });
   add({ title: 'Cook something green', small: 'Add a bag of spinach to whatever it is', kind: 'health', minutes: 40, start: 1110 });
   add({ title: 'Call my brother back', small: 'Send him a voice note', kind: 'person', minutes: 30 });
   add({ title: 'Send the invoice', priority: 'must', minutes: 15 });

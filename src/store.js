@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './db.js';
 import { LEVELS, KINDS, PRIORITIES, shapeDay } from '../shared/levels.js';
-import { today, isDate, addDays, monday, weekDays, goalWeek } from '../shared/dates.js';
+import { today, isDate, addDays, daysBetween, monday, weekDays, goalWeek } from '../shared/dates.js';
 import { pages, fieldsOf, checkinFor } from '../shared/year.js';
 
 /** A problem the person (or their AI) can fix. Shown to them as written. */
@@ -137,10 +137,40 @@ export function openStore(file, { now = () => new Date() } = {}) {
   function activeGoal() { return one(`SELECT * FROM goals WHERE status='active' ORDER BY id DESC LIMIT 1`) || null; }
   const steps = id => all('SELECT * FROM steps WHERE goal_id=? ORDER BY week, id', id);
 
+  const planned = g => !!g.start && steps(g.id).length > 0;
+  /** Goals whose steps are being worked on: the main one first, then any other with a start date and steps. Parked goals wait. */
+  const running = () => all(`SELECT * FROM goals WHERE status IN ('active','idea') AND start IS NOT NULL ORDER BY status='active' DESC, id`).map(g => ({ ...g, steps: steps(g.id) })).filter(g => g.steps.length);
+
+  /**
+   * The goal steps for one day. Goals take turns, the main one first, at least three steps a day until
+   * the week's are done, and more when that wouldn't fit them all in. Missed ones come round again. A step with an open task is already on a day.
+   */
+  function stepsFor(d, tasks, level) {
+    const now = now_(), mon = monday(d), none = { today: [], more: [] };
+    if (d < now) return none;
+    const thisWeek = mon === monday(now), from = thisWeek ? now : mon, onDay = new Set(all('SELECT step_id FROM tasks WHERE step_id IS NOT NULL AND done=0').map(t => t.step_id));
+    // The step offered as the one thing isn't also a to-do. It's worked out for the first day, so every day shares the same list.
+    const offered = (x, ts) => ts.some(t => t.kind === 'one') ? null : nextStep(activeGoal(), x, ts)?.id, first = d === from ? tasks : all('SELECT * FROM tasks WHERE date=?', from), held = offered(from, first), now1 = offered(d, tasks);
+    const queues = running().map(g => {
+      const w = goalWeek(g.start, d); if (w < 1) return [];
+      return g.steps.filter(s => !s.done && !onDay.has(s.id) && s.id !== held && (thisWeek ? s.week <= w : s.week === w)).map(s => ({ id: s.id, title: s.title, week: s.week, goal_id: g.id, goal: g.title, main: g.status === 'active', late: s.week < w }));
+    });
+    const list = []; for (let i = 0; queues.some(q => q.length > i); i++) for (const q of queues) if (q[i]) list.push(q[i]);
+    // What was already taken on today counts towards today's share, so finishing one doesn't bring another.
+    const taken = one(`SELECT count(*) n FROM tasks WHERE step_id IS NOT NULL AND kind<>'one' AND date=?`, from).n;
+    const days = daysBetween(from, addDays(mon, 6)) + 1, each = Math.max(3, Math.ceil((list.length + taken) / days)), left = Math.max(0, each - taken), nth = daysBetween(from, d);
+    const at = nth ? left + (nth - 1) * each : 0, mine = nth ? each : left;
+    const most = level === 'empty' ? 0 : level === 'rough' ? Math.max(0, 1 - (nth ? 0 : taken)) : Infinity, mineToday = list.slice(at, at + mine).filter(s => s.id !== now1).slice(0, most);
+    // Nothing yet because every plan starts later: say when.
+    const starts = !list.length && running().filter(g => goalWeek(g.start, d) < 1).map(g => g.start).sort()[0];
+    return { ...(starts ? { starts } : {}), today: mineToday, more: list.filter(s => s.id !== now1 && !mineToday.includes(s)) };
+  }
+  const nextStep = (g, d, tasks) => (g && steps(g.id).find(s => !s.done && s.week <= Math.max(1, g.start ? goalWeek(g.start, d) : 0) && !tasks.some(t => t.step_id === s.id))) || null;
+
   function day(d) {
     date(d, 'date');
     const row = dayRow(d);
-    const tasks = all(`SELECT * FROM tasks WHERE date=? ORDER BY CASE kind WHEN 'one' THEN 0 WHEN 'health' THEN 1 WHEN 'person' THEN 2 ELSE 3 END,
+    const tasks = all(`SELECT *, (SELECT title FROM goals WHERE id=tasks.goal_id) goal FROM tasks WHERE date=? ORDER BY CASE kind WHEN 'one' THEN 0 WHEN 'health' THEN 1 WHEN 'person' THEN 2 ELSE 3 END,
       CASE priority WHEN 'must' THEN 0 WHEN 'should' THEN 1 ELSE 2 END, id`, d);
     const g = activeGoal();
     const week = g?.start ? goalWeek(g.start, d) : 0;
@@ -148,27 +178,34 @@ export function openStore(file, { now = () => new Date() } = {}) {
       ...row, ...shapeDay(tasks, row.level), habits: habits(d),
       inbox: all('SELECT * FROM tasks WHERE date IS NULL AND done=0 ORDER BY id DESC'),
       leftover: d === now_() ? all('SELECT * FROM tasks WHERE date<? AND done=0 ORDER BY date DESC, id', d) : [],
-      goal: g && { ...g, week, nextStep: steps(g.id).find(s => !s.done && s.week <= Math.max(1, week) && !tasks.some(t => t.step_id === s.id)) || null },
+      goal: g && { ...g, week, nextStep: nextStep(g, d, tasks) }, steps: stepsFor(d, tasks, row.level),
     };
   }
 
   // ---- goals
   const goals = () => all('SELECT * FROM goals ORDER BY id').map(g => ({ ...g, steps: steps(g.id) }));
   const addGoal = input => { const d = clean('goals', input); if (!d.title) throw new Problem('"title" can\'t be empty.'); return insert('goals', d); };
+  const nextStart = () => { const t = now_(); return monday(t) === t ? t : addDays(monday(t), 7); };
   const updateGoal = (id, input) => db.tx(() => {
     const d = clean('goals', input), g = get('goals', id);
     if (d.status === 'active') {
-      // One main goal at a time: the old one is parked, not lost.
-      run(`UPDATE goals SET status='parked', rev=rev+1 WHERE status='active' AND id<>?`, id);
-      if (!g.start && !d.start) { const t = now_(); d.start = monday(t) === t ? t : addDays(monday(t), 7); }
+      // One main goal at a time. The old one carries on alongside if it has a plan; otherwise it's parked, not lost.
+      for (const old of all(`SELECT * FROM goals WHERE status='active' AND id<>?`, id)) change('goals', old.id, { status: planned(old) ? 'idea' : 'parked' });
+      if (!g.start && !d.start) d.start = nextStart();
     }
     return change('goals', id, d);
   });
   const chooseGoal = (id, ids, lookAgain) => db.tx(() => {
-    for (const other of ids) if (other !== id) updateGoal(other, { status: 'parked', look_again: lookAgain || addDays(now_(), 91) });
+    for (const other of ids) if (other !== id && !planned(get('goals', other))) updateGoal(other, { status: 'parked', look_again: lookAgain || addDays(now_(), 91) });
     return updateGoal(id, { status: 'active' });
   });
-  const addStep = (goalId, input) => { get('goals', goalId); const d = clean('steps', input); if (!d.title || !d.week) throw new Problem('A step needs a title and a week from 1 to 13.'); return insert('steps', { ...d, goal_id: goalId }); };
+  /** The first step gives a goal its 13 weeks: it starts on a Monday and its steps begin to reach the to-dos. */
+  const addStep = (goalId, input) => db.tx(() => {
+    const g = get('goals', goalId), d = clean('steps', input); if (!d.title || !d.week) throw new Problem('A step needs a title and a week from 1 to 13.'); 
+    if (!g.start) run('UPDATE goals SET start=? WHERE id=?', nextStart(), goalId);
+    if (g.status === 'parked' && !steps(goalId).length) run(`UPDATE goals SET status='idea', look_again=NULL WHERE id=?`, goalId);
+    return insert('steps', { ...d, goal_id: goalId });
+  });
 
   // ---- habits
   const addHabit = input => { const d = clean('habits', input); if (!d.name) throw new Problem('"name" can\'t be empty.'); return insert('habits', d); };
@@ -209,11 +246,15 @@ export function openStore(file, { now = () => new Date() } = {}) {
     const g = activeGoal(), n = g?.start ? goalWeek(g.start, mon) : 0;
     const st = g ? steps(g.id) : [];
     const nextN = g?.start ? goalWeek(g.start, addDays(mon, 7)) : 0;
+    const others = running().filter(x => x.status !== 'active').map(x => {
+      const w = goalWeek(x.start, mon), nw = goalWeek(x.start, addDays(mon, 7));
+      return { id: x.id, title: x.title, week: w, steps: x.steps.filter(s => s.week === w), nextWeek: nw, nextSteps: x.steps.filter(s => !s.done && s.week <= nw && nw >= 1 && nw <= 13) };
+    });
     const c = checkinFor(mon), page = x => ({ ...x, data: yearPage(x.year, x.page) });
     return {
       ...weekRow(mon), days, measures: measures(), checkin: c && { back: page(c.back), plan: page(c.plan) },
       undone: all('SELECT * FROM tasks WHERE date BETWEEN ? AND ? AND done=0 ORDER BY date,id', mon, addDays(mon, 6)),
-      goal: g && { ...g, week: n, steps: st.filter(s => s.week === n), nextWeek: nextN, nextSteps: st.filter(s => !s.done && s.week <= nextN && nextN <= 13) },
+      goal: g && { ...g, week: n, steps: st.filter(s => s.week === n), nextWeek: nextN, nextSteps: st.filter(s => !s.done && s.week <= nextN && nextN <= 13) }, others,
       scoreHistory: all(`SELECT monday, data FROM weeks WHERE monday<=? ORDER BY monday DESC LIMIT 13`, mon).map(r => ({ monday: r.monday, scores: JSON.parse(r.data).scores || {} })).reverse(),
     };
   }
@@ -235,8 +276,9 @@ export function openStore(file, { now = () => new Date() } = {}) {
   /** Turn the plan for next week into tasks. Safe to run again: it updates what it made, and leaves finished tasks alone. */
   const finishReview = mon => db.tx(() => {
     const w = weekRow(mon), made = { ...w.made }, next = addDays(mon, 7), g = activeGoal();
+    const step = g && steps(g.id).find(s => !s.done && s.title.toLowerCase() === (w.nextFocus || '').trim().toLowerCase() && !one('SELECT 1 FROM tasks WHERE step_id=? AND done=0', s.id));
     const plan = [
-      ['focus', w.nextFocus, { date: next, kind: 'one', minutes: 60, goal_id: g?.id ?? null, small: g?.floor || '', tiny: g?.first_step || '' }],
+      ['focus', w.nextFocus, { date: next, kind: 'one', minutes: 60, goal_id: g?.id ?? null, step_id: step?.id ?? null, small: g?.floor || '', tiny: g?.first_step || '' }],
       ['health', w.health, { date: addDays(next, 1), kind: 'health', minutes: 45 }],
       ['person', w.person, { date: addDays(next, 2), kind: 'person', minutes: 45 }],
       ['hard', w.hard, { date: addDays(next, 1), start: 540, minutes: 60, priority: 'should' }],

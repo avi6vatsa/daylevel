@@ -1,6 +1,6 @@
 # Daylevel: instructions for AI agents
 
-Daylevel is a planner that runs on the person's own computer. Each morning they say how much is in the tank (full, steady, rough or empty) and the day shrinks or grows to match. Behind that sits one goal at a time, split across 13 weeks, a Sunday review, and a year planner. Plain Node, no npm dependencies, no build step, no account, no cloud.
+Daylevel is a planner that runs on the person's own computer. Each morning they say how much is in the tank (full, steady, rough or empty) and the day shrinks or grows to match. Behind that sit their goals, each split across 13 weeks, with one main goal at a time, a Sunday review, and a year planner. Plain Node, no npm dependencies, no build step, no account, no cloud.
 
 There are two jobs here. If the person has just downloaded or cloned this and wants to use it, do **First run**. If they want to change the code, skip to **Working on the code**.
 

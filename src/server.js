@@ -72,7 +72,7 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir, voic
     ['POST', /^\/api\/suggestions\/paste$/, b => suggest(store, { source: 'Pasted answer', ...readAnswer(b.text) })],
     ['POST', /^\/api\/suggestions\/(\d+)\/accept$/, (b, i) => accept(store, id(i), b.pick ?? null)],
     ['POST', /^\/api\/suggestions\/(\d+)\/reject$/, (_, i) => reject(store, id(i))],
-    ['GET', /^\/api\/prompt\/(day|goal|review|year|connected-day|connected-goal|connected-review|connected-year|setup|connected-setup)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
+    ['GET', /^\/api\/prompt\/(day|goal|goals|review|year|connected-day|connected-goal|connected-goals|connected-review|connected-year|setup|connected-setup)\/([\d-]+)(?:\/(\d+))?$/, (_, kind, d, goal) => ({ text: chatPrompt(store, cal, kind, d, goal && +goal) })],
     ['GET', /^\/api\/autostart$/, () => startup.status()],
     ['PUT', /^\/api\/autostart$/, b => { if (typeof b.on !== 'boolean') throw new Problem('Say on or off.'); return startup.set(b.on); }],
     ['GET', /^\/api\/connect$/, () => ({ command: nodePath(), script: path.join(ROOT, 'bin', 'daylevel.js') })],

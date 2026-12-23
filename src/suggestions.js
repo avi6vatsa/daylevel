@@ -18,7 +18,7 @@ export const CHANGES = {
     if (!Array.isArray(steps) || steps.length > 39) throw new Problem('"steps" must be a list of up to 39 steps.');
     const g = s.addGoal({ ...d, status: 'idea' });
     for (const st of steps) s.addStep(g.id, st && typeof st === 'object' ? st : {});
-    return main ? s.updateGoal(g.id, { status: 'active' }) : g;
+    return main ? s.updateGoal(g.id, { status: 'active' }) : s.get('goals', g.id);
   }) },
   add_measure: { what: 'Track a number', run: (s, { name, unit }) => {
     if (s.measures().some(m => m.name.toLowerCase() === String(name ?? '').trim().toLowerCase())) throw new Problem(`"${name}" is already being tracked.`);
@@ -55,7 +55,7 @@ function applyWatched(store, c) {
     if (t === own && id === c.id) continue;
     const now = b[t].get(id);
     if (!now) also.push(`Deletes "${was.title}"`);
-    else if (now.rev !== was.rev) also.push(t === 'tasks' ? `"${was.title}" becomes an ordinary to-do` : t === 'steps' ? `${now.done ? 'Ticks' : 'Unticks'} the step "${was.title}"` : `Parks your goal "${was.title}"`);
+    else if (now.rev !== was.rev) also.push(t === 'tasks' ? `"${was.title}" becomes an ordinary to-do` : t === 'steps' ? `${now.done ? 'Ticks' : 'Unticks'} the step "${was.title}"` : now.status === 'parked' ? `Parks your goal "${was.title}"` : now.status !== was.status ? `"${was.title}" carries on alongside it` : `Changes your goal "${was.title}"`);
   }
   return also;
 }

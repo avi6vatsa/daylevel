@@ -65,11 +65,12 @@ function editStep(s) {
 const weekAt = (x, y) => +document.elementFromPoint(x, y)?.closest('[data-week]')?.dataset.week || null;
 const markWeek = w => document.querySelectorAll('[data-week]').forEach(e => e.classList.toggle('target', +e.dataset.week === w));
 function dragStep(e, s) { drag(e, { label: s.title, over: (x, y) => markWeek(weekAt(x, y)), end: () => markWeek(null), drop: (x, y) => { const w = weekAt(x, y); if (w && w !== s.week) act('PATCH', `/api/steps/${s.id}`, { week: w }); } }); }
+const nextMonday = () => (monday(S.today) === S.today ? S.today : addDays(monday(S.today), 7));
 function map(g) {
-  const now = goalWeek(g.start, S.today);
-  return h('section', { class: 'map' }, h('header', {}, h('h2', {}, '13 weeks'), button('Work back from the finish', () => workBack(g), 'small'), button([icon('suggestions', 16), 'Ask your AI for steps'], () => askAi('goal', S.today), 'small')),
+  const start = g.start || nextMonday(), now = goalWeek(start, S.today);
+  return h('section', { class: 'map' }, h('header', {}, h('h2', {}, '13 weeks'), button('Work back from the finish', () => workBack(g), 'small'), button([icon('suggestions', 16), 'Ask your AI for steps'], () => askAi('goal', S.today, g.id), 'small')),
     h('ol', { class: 'weeks' }, Array.from({ length: 13 }, (_, i) => i + 1).map(w => {
-      const st = g.steps.filter(s => s.week === w), from = addDays(g.start, (w - 1) * 7), all = st.length && st.every(s => s.done);
+      const st = g.steps.filter(s => s.week === w), from = addDays(start, (w - 1) * 7), all = st.length && st.every(s => s.done);
       return h('li', { key: w, 'data-week': w, class: `wk ${w === now ? 'now' : w < now ? 'past' : ''} ${all ? 'all' : ''}` }, h('header', {}, h('b', {}, w), h('span', {}, w === now ? 'This week' : day(from))),
         h('ul', {}, st.map(s => h('li', { key: s.id, class: `step ${s.done ? 'done' : ''}`, onpointerdown: e => e.pointerType !== 'touch' && dragStep(e, s) }, h('button', { type: 'button', role: 'checkbox', 'aria-checked': s.done ? 'true' : 'false', 'aria-label': `${s.title}: done`, class: 'tick', onclick: () => act('PATCH', `/api/steps/${s.id}`, { done: !s.done }) }, icon('check', 14)), h('button', { type: 'button', class: 'name', 'data-drag': true, onclick: () => editStep(s) }, s.title)))),
         h('form', { class: 'mini', onsubmit: async e => { e.preventDefault(); const i = e.target.elements.t, title = i.value.trim(); if (!title) return; i.value = ''; if (!(await act('POST', `/api/goals/${g.id}/steps`, { title, week: w }))) i.value = title; } }, input({ name: 't', placeholder: 'Add a step', 'aria-label': `Add a step to week ${w}`, maxlength: 200 })));
@@ -88,16 +89,24 @@ function main(g) {
 const shownId = () => +((globalThis.location?.hash || '').split('/')[1] || 0) || null;
 export const openGoal = id => { history.pushState(null, '', id ? `#goals/${id}` : '#goals'); window.scrollTo(0, 0); render(); };
 const back = () => h('nav', { class: 'crumb' }, button([icon('left', 18), 'All goals'], () => openGoal(null), 'ghost small'));
-const STATUS = { active: 'Main goal', idea: 'Waiting its turn', parked: 'Parked', done: 'Finished', dropped: 'Removed' };
+const STATUS = { active: 'Main goal', idea: 'Not planned yet', parked: 'Paused', done: 'Finished', dropped: 'Removed' };
 
-/** A goal that isn't the main one: everything about it, and a way to make it the main one. */
+/** Planned goals run next to the main one: their steps reach the to-dos too. */
+const planned = g => g.status === 'idea' && !!g.start && g.steps.length > 0;
+const weekOf = g => { const w = goalWeek(g.start, S.today); return w === 0 ? `starts ${day(g.start)}` : w > 13 ? 'the 13 weeks are over' : `week ${w} of 13`; };
+const stateOf = g => (planned(g) ? `Alongside, ${weekOf(g)}` : STATUS[g.status]);
+
+/** A goal that isn't the main one: the same full plan, and a way to make it the main one. */
 function other(g) {
-  const makeMain = async () => { if (await act('POST', `/api/goals/${g.id}/choose`, { ids: [] })) { toast('This is your main goal now. The old one is parked, not gone.'); const n = S.data.goals.find(x => x.id === g.id); if (!n.finish) editGoal(n); } };
-  return [h('section', { class: 'goal-hero quiet' }, h('div', {}, h('p', { class: 'kicker' }, icon('goals', 18), [g.area, STATUS[g.status]].filter(Boolean).join(', ')), h('h1', {}, g.title), g.why && h('p', { class: 'why' }, g.why),
-    h('div', { class: 'row' }, g.status === 'done' ? button('Bring back', () => patch(g, { status: 'parked' }), '') : button('Make it my main goal', makeMain, 'primary'), button('Make it clear', () => editGoal(g), ''),
+  const makeMain = async () => { if (await act('POST', `/api/goals/${g.id}/choose`, { ids: [] })) { toast('This is your main goal now. The old one is still here.'); const n = S.data.goals.find(x => x.id === g.id); if (!n.finish) editGoal(n); } };
+  return [h('section', { class: 'goal-hero quiet' }, h('div', {}, h('p', { class: 'kicker' }, icon('goals', 18), [g.area, stateOf(g)].filter(Boolean).join(', ')), h('h1', {}, g.title), g.why && h('p', { class: 'why' }, g.why),
+    h('p', { class: 'hint' }, planned(g) ? "This week's steps from here show up in your to-dos." : g.status === 'parked' ? 'Paused: its steps stay off your to-dos until you bring it back.' : g.status === 'idea' ? 'Add steps to the 13 weeks and they start showing up in your to-dos.' : ''),
+    h('div', { class: 'row' }, g.status === 'done' ? button('Bring back', () => patch(g, { status: 'idea' }), '') : [!planned(g) && g.status === 'idea' && button('Plan it', () => editGoal(g), 'primary'), g.status === 'parked' && button('Bring it back', () => patch(g, { status: 'idea', look_again: null }), 'primary'), (g.steps.length > 0 || g.status === 'parked') && button('Change', () => editGoal(g), ''), button('Make it my main goal', makeMain, '')],
+      planned(g) && button('I did it', async () => { if (await patch(g, { status: 'done' })) toast('You finished it. Take a minute with that.', () => patch(g, { status: 'idea' })); }, ''),
+      planned(g) && button('Pause it', async () => { if (await patch(g, { status: 'parked' })) toast('Paused. Its steps are off your to-dos.', () => patch(g, { status: 'idea' })); }, 'ghost'),
       g.status !== 'done' && button('Remove', async () => { if (await patch(g, { status: 'dropped' })) { openGoal(null); toast('Removed.', () => patch(g, { status: g.status })); } }, 'ghost')))),
   h('dl', { class: 'sizes' }, PARTS.map(([k, l, p]) => h('div', { key: k }, h('dt', {}, l), h('dd', { class: g[k] ? '' : 'empty-val' }, g[k] || h('button', { type: 'button', class: 'linkish', onclick: () => editGoal(g) }, p))))),
-  g.start && g.steps.length > 0 && map(g)];
+  g.status !== 'done' && map(g)];
 }
 
 function card(g) {
@@ -106,10 +115,14 @@ function card(g) {
     h('span', { class: 'kicker' }, icon('goals', 16), ['Main goal', g.area, w >= 1 && w <= 13 && `week ${w} of 13`].filter(Boolean).join(', ')),
     h('strong', {}, g.title), g.finish && h('span', { class: 'finish' }, g.finish), h('span', { class: 'steps-done' }, `${done} of ${g.steps.length} steps done`, icon('right', 16)));
 }
+function alongside(list) {
+  return h('ul', { class: 'side-goals' }, list.map(g => { const done = g.steps.filter(s => s.done).length; return h('li', { key: g.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(g.id) },
+    h('span', { class: 'kicker' }, [g.area, weekOf(g)].filter(Boolean).join(', ')), h('strong', {}, g.title), g.finish && h('span', { class: 'finish' }, g.finish), h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: { width: `${(done / g.steps.length) * 100}%` } })), h('small', {}, `${done} of ${g.steps.length} steps done`))); }));
+}
 function byArea(list) {
   const areas = [...new Set([...S.settings.areas, ...list.map(x => x.area || 'Other')])];
   return areas.map(a => [a, list.filter(x => (x.area || 'Other') === a)]).filter(([, l]) => l.length).map(([a, l]) => h('div', { key: a, class: 'area-group' }, h('h3', {}, a),
-    h('ul', { class: 'ideas' }, l.map(g => h('li', { key: g.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(g.id) }, h('strong', {}, g.title), h('small', {}, g.look_again ? (g.look_again <= S.today ? 'Time to look again' : `Look again ${day(g.look_again)}`) : STATUS[g.status])),
+    h('ul', { class: 'ideas' }, l.map(g => h('li', { key: g.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(g.id) }, h('strong', {}, g.title), h('small', {}, g.look_again ? (g.look_again <= S.today ? 'Time to look again' : `Look again ${day(g.look_again)}`) : stateOf(g))),
       iconButton('x', `Remove ${g.title}`, async () => { if (await patch(g, { status: 'dropped' })) toast('Removed.', () => patch(g, { status: g.status })); }))))));
 }
 
@@ -118,11 +131,12 @@ export function goals() {
   if (S.ui.match) return match(all);
   const id = shownId(), shown = id && all.find(x => x.id === id);
   if (id && shown) return [back(), shown.status === 'active' ? main(shown) : other(shown)];
-  const g = all.find(x => x.status === 'active'), ideas = all.filter(x => ['idea', 'parked'].includes(x.status)), done = all.filter(x => x.status === 'done');
+  const g = all.find(x => x.status === 'active'), side = all.filter(planned), ideas = all.filter(x => ['idea', 'parked'].includes(x.status)), rest = ideas.filter(x => !planned(x)), done = all.filter(x => x.status === 'done');
   const choose = ideas.length > 1 && button(g ? 'Choose a new main goal' : `Choose one of ${ideas.length}`, () => startMatch([...ideas, ...(g ? [g] : [])]), g ? 'small' : 'primary big');
-  return [h('header', { class: 'top' }, h('div', {}, h('h1', {}, g ? 'Your goals' : 'What do you want?'), h('p', { class: 'lead' }, g ? 'One main goal gets your best hours. The rest wait here for their turn.' : 'Get it all out first. Then pairs go head to head until one is left.'))),
+  return [h('header', { class: 'top' }, h('div', {}, h('h1', {}, g ? 'Your goals' : 'What do you want?'), h('p', { class: 'lead' }, g ? 'One main goal gets your best hours. Every goal you plan sends its steps to your to-dos.' : 'Get it all out first. Then pairs go head to head until one is left.'))),
     g && card(g),
-    h('section', { class: 'park' }, h('header', {}, h('h2', {}, g ? 'Waiting their turn' : 'Everything you want'), h('p', {}, 'Off your mind, not off the list. Open one to shape it.'), g && choose), collect([], !!g), byArea(ideas),
+    side.length > 0 && h('section', { class: 'park', key: 'side' }, h('header', {}, h('h2', {}, 'Running alongside'), h('p', {}, "Planned, and feeding your to-dos.")), alongside(side)),
+    h('section', { class: 'park', key: 'rest' }, h('header', {}, h('h2', {}, g ? 'Still to plan' : 'Everything you want'), h('p', {}, g ? 'Open one, work back from the finish, and its steps join your to-dos.' : 'Off your mind, not off the list. Open one to shape it.'), g && rest.length > 0 && button([icon('suggestions', 16), 'Ask your AI to plan them'], () => askAi('goals', S.today), 'small'), g && choose), collect([], !!g), byArea(rest),
       !g && h('div', { class: 'row' }, choose, ideas.length === 1 && button('Make this my goal', async () => { if (await act('POST', `/api/goals/${ideas[0].id}/choose`, { ids: [] })) editGoal(S.data.goals.find(x => x.id === ideas[0].id)); }, 'primary big'))),
     done.length > 0 && h('section', { class: 'park' }, h('h2', {}, 'Finished'), h('ul', { class: 'ideas won' }, done.map(x => h('li', { key: x.id }, h('button', { type: 'button', class: 'open', onclick: () => openGoal(x.id) }, icon('check'), h('strong', {}, x.title))))))];
 }

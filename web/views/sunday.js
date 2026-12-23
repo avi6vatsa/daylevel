@@ -27,6 +27,7 @@ function said(w) {
   const bests = w.days.filter(x => x.best);
   return [h('h2', {}, 'What does it tell you?'), bests.length > 0 && h('div', { class: 'bests' }, h('h3', {}, 'Your best parts'), h('ul', {}, bests.map(x => h('li', {}, h('span', {}, fmt(x.date, { weekday: 'short' })), x.best)))),
     w.goal && h('fieldset', { class: 'state' }, h('legend', {}, `"${w.goal.title}" this week`), [['done', 'Done'], ['moving', 'Moving'], ['stuck', 'Stuck']].map(([v, t]) => h('button', { type: 'button', class: `btn ${w.state === v ? 'primary' : ''}`, 'aria-pressed': w.state === v ? 'true' : 'false', onclick: () => save({ state: w.state === v ? null : v }) }, t)), w.state === 'stuck' && h('p', { class: 'hint' }, 'Stuck usually means the next step is too big or too vague. Make it something you could start in two minutes.')),
+    w.others.some(o => o.steps.length) && h('div', { class: 'others' }, h('h3', {}, 'Your other goals'), h('ul', {}, w.others.filter(o => o.steps.length).map(o => h('li', { key: o.id }, h('span', {}, o.title), h('b', {}, `${o.steps.filter(s => s.done).length} of ${o.steps.length} done`))))),
     h('div', { class: 'cols' }, [['worked', 'What worked'], ['didnt', "What didn't"], ['win', 'One win, any size']].map(([k, l]) => field(l, area({ value: val(w, k), rows: 3, onchange: saver(w, k), maxlength: 2000 }))))];
 }
 function wheel(w) {
@@ -48,10 +49,11 @@ function numbers(w) {
 }
 const HOURS = [['hard', 'A hard hour', 'The thing you keep putting off', 'Tuesday 9 am'], ['recharge', 'A recharge hour', 'What fills you back up', 'Thursday 6 pm'], ['setup', 'A set-up hour', 'Make next week easier', 'Friday 4 pm'], ['owner', 'An owner hour', 'Step back and look at your life from above', 'Saturday 10 am']];
 function next(w) {
-  const st = w.goal?.nextSteps || [];
+  const st = w.goal?.nextSteps || [], plans = [w.goal && { id: w.goal.id, title: w.goal.title, nextSteps: st }, ...w.others].filter(o => o?.nextSteps.length), n = plans.reduce((a, o) => a + o.nextSteps.length, 0);
   return [h('h2', {}, `Next week, from ${d(addDays(w.monday, 7))}`), field('The one thing', input({ value: val(w, 'nextFocus'), maxlength: 200, placeholder: 'If only one thing moves, which one?', onchange: saver(w, 'nextFocus') })),
-    st.length > 0 && h('div', { class: 'chips' }, h('span', {}, 'From your goal:'), st.slice(0, 5).map(s => h('button', { key: s.id, type: 'button', class: `btn small ${w.nextFocus === s.title ? 'primary' : ''}`, onclick: () => save({ nextFocus: s.title }) }, s.title))),
+    st.length > 0 && h('div', { class: 'chips' }, h('span', {}, 'From your main goal:'), st.slice(0, 5).map(s => h('button', { key: s.id, type: 'button', class: `btn small ${w.nextFocus === s.title ? 'primary' : ''}`, onclick: () => save({ nextFocus: s.title }) }, s.title))),
     h('div', { class: 'cols' }, field('For your body', input({ value: val(w, 'health'), maxlength: 200, placeholder: 'A walk, a class, a proper dinner', onchange: saver(w, 'health') })), field('Someone to make time for', input({ value: val(w, 'person'), maxlength: 200, placeholder: 'Who, and doing what?', onchange: saver(w, 'person') }))),
+    n > 0 && h('details', { class: 'others', key: 'goal-steps' }, h('summary', {}, `${n} goal ${n === 1 ? 'step' : 'steps'} will be in next week's to-dos`), h('p', { class: 'hint' }, "They come up a few a day, main goal first. Too many? Open Goals and drag some to a later week."), h('ul', {}, plans.map(o => o.nextSteps.map(s => h('li', { key: s.id }, h('span', {}, s.title), h('small', {}, o.title)))))),
     h('h3', {}, 'Four booked hours'), h('p', { class: 'hint' }, 'All optional. They go on the day, and you can drag them somewhere better.'), h('div', { class: 'grid2' }, HOURS.map(([k, l, p, t]) => field(`${l}, ${t}`, input({ value: val(w, k), maxlength: 200, placeholder: p, onchange: saver(w, k) }))))];
 }
 

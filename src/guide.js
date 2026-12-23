@@ -34,7 +34,7 @@ export function gettingStarted(store) {
   const planner = rest.ids.map(id => ps.find(x => x.id === id)).filter(Boolean).map(x => ({ page: x.id, title: x.title, done: progress(x, Y[x.id] || {}).done }));
   return {
     today: store.today(), name: s.name || null, areas: s.areas, day: { starts: s.dayStart, ends: s.dayEnd }, numbers: store.measures().map(m => m.name),
-    progress: p, main_goal: store.activeGoal()?.title ?? null, habits: store.habits(store.today()).map(h => h.name),
+    progress: p, main_goal: store.activeGoal()?.title ?? null, other_goals: store.goals().filter(g => g.status === 'idea').map(g => ({ id: g.id, title: g.title, planned: !!(g.start && g.steps.length) })), habits: store.habits(store.today()).map(h => h.name),
     year_pages_to_fill: ps.filter(x => [...ASK, ...rest.ids].includes(x.id)).map(x => ({ page: x.id, title: x.title, lead: x.lead || undefined, boxes: boxes(x, rest.month), already: Y[x.id] || {} })),
     year_planner: { note: 'After the setup parts, fill these in, in this order, one page at a time.', pages: planner, next: planner.find(x => !x.done)?.page ?? null },
     script: SCRIPT,

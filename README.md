@@ -2,7 +2,7 @@
 
 A planner for the day you're actually having.
 
-Each morning you say how much is in the tank: full, steady, rough or empty. The day shrinks or grows to match. Nothing gets lost, it just waits. Behind that sits one goal at a time, split across 13 weeks, and a short review on Sundays.
+Each morning you say how much is in the tank: full, steady, rough or empty. The day shrinks or grows to match. Nothing gets lost, it just waits. Behind that sit your goals, each split across 13 weeks, with one main goal that gets your best hours, and a short review on Sundays.
 
 Your own AI (Claude, Codex, ChatGPT, Grok) can plan with you. It suggests. Nothing changes until you accept.
 
@@ -37,7 +37,7 @@ node bin/daylevel.js demo
 ## What's in it
 
 - **Today.** Choose a level and the plan reshapes. Drag tasks onto the day beside your calendar events, stretch them, or press the clock to find a gap. Press and hold to finish a habit. Every task and habit can have a smaller version for rough days.
-- **Goals.** Write down everything you want. Pairs go head to head until one is left. Work back from the finish line and drag the steps across 13 weeks.
+- **Goals.** Write down everything you want. Pairs go head to head until one is left. That's your main goal. Work back from the finish line and drag the steps across 13 weeks. Plan the others the same way and they run alongside: each week's steps from every planned goal show up in your to-dos, a few a day.
 - **Year.** Look back at last year, decide who you want to be, map what you want in each area, and give each quarter one goal. Money, people, trips, rest and a bingo card of small adventures. Anything on the goal map can go to Goals as an idea.
 - **Sunday.** Five short steps: look, say, score, count, plan. On the last Sunday of a month there's a sixth: look back at the month and plan the next. Closing the week fills in the next one.
 - **Suggestions.** Everything your AI proposes, with a tick box for each change.
