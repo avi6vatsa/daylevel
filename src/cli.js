@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { APP, PORT, ROOT, home, dbFile, planId } from './config.js';
 import { openStore } from './store.js';
 import { listBackups, restore } from './restore.js';
+import { autostart } from './autostart.js';
 
 const HELP = `${APP}: a planner that fits the day to the energy you have.
 
@@ -13,6 +14,7 @@ const HELP = `${APP}: a planner that fits the day to the energy you have.
   daylevel mcp        the connection AI apps use (they start this themselves)
   daylevel where      show where your plan is saved
   daylevel stop       stop a planner running in the background
+  daylevel autostart  start by itself when you log in: autostart on, or autostart off
   daylevel restore    list your backups, or go back to one: restore 2027-01-31
 
   --no-open           don't open the browser`;
@@ -71,6 +73,13 @@ export async function main(args) {
   if (cmd === 'stop') {
     if (!(await findRunning())) return console.log(`${APP} isn't running.`);
     process.kill(JSON.parse(fs.readFileSync(runFile(), 'utf8')).pid); return console.log(`${APP} has stopped. Your plan is saved.`);
+  }
+  if (cmd === 'autostart') {
+    const want = args.filter(a => !a.startsWith('-'))[1], a = autostart();
+    if (want && !['on', 'off'].includes(want)) { console.error('Use "daylevel autostart on" or "daylevel autostart off".'); process.exitCode = 1; return; }
+    try { const s = want ? a.set(want === 'on') : a.status(); console.log(s.on ? `${APP} starts by itself when you log in.` : `${APP} doesn't start by itself when you log in.`); }
+    catch (e) { console.error(e.message); process.exitCode = 1; }
+    return;
   }
   if (cmd === 'restore') {
     const day = args.filter(a => !a.startsWith('-'))[1], list = listBackups(home());

@@ -75,6 +75,11 @@ test('Settings and first run', () => {
   const { store, cal } = setup(); S.data = { calendars: cal.list(), habits: store.habits(store.today()), connect: { command: '/usr/local/bin/node', script: '/a b/bin/daylevel.js' } };
   for (const ai of ['claude', 'codex', 'other', 'chat']) { S.ui.ai = ai; V.settings(); }
   S.ui.ai = 'claude'; assert.match(text(V.settings()), /"\/a b\/bin\/daylevel\.js" mcp/); assert.match(text(V.welcome()), /Open today/);
+  assert.doesNotMatch(text(V.settings()), /Opening Daylevel/);
+  globalThis.location ??= { origin: 'http://127.0.0.1:4747', hash: '' };
+  S.data.startup = { supported: true, on: false }; assert.match(text(V.settings()), /Start when I log in/);
+  S.data.startup = { supported: true, on: true }; assert.match(text(V.settings()), /Turn off/);
+  S.data.startup = { supported: true, on: false, blocked: 'Downloads' }; assert.match(text(V.settings()), /out of Downloads/); assert.doesNotMatch(text(V.settings()), /Start when I log in/);
 });
 
 test('setup changes read plainly, and the setup card shows how far it got', async () => {

@@ -8,15 +8,19 @@ Your own AI (Claude, Codex, ChatGPT, Grok) can plan with you. It suggests. Nothi
 
 It runs on your computer and keeps your plan there. No account, no cloud, no tracking.
 
+## Get it
+
+On the GitHub page, download `daylevel.zip` from **Releases**, or press **Code**, then **Download ZIP**. Unpack it and move the folder to your home folder. On a Mac, avoid Downloads, Documents and Desktop: programs there can't start by themselves. If you use git, `git clone` works too.
+
 ## Start it
 
-**The easy way: let your AI set it up.** Get the folder (download the zip and unpack it, or `git clone` this repo), open it in Claude Code, Codex or another coding AI, and say *"set this up for me"*. It reads `AGENTS.md`, checks what you need, starts the planner, connects itself, and then walks you through filling in your plan one question at a time.
+**The easy way: let your AI set it up.** Open the folder in Claude Code, Codex or another coding AI, and say *"set this up for me"*. It reads `AGENTS.md`, checks what you need, starts the planner, connects itself, and then walks you through filling in your plan one question at a time.
 
 **Or do it yourself.** You need [Node.js](https://nodejs.org) 22.13 or newer. There is nothing else to install.
 
-1. Download the zip and unpack it.
-2. Open **Start Daylevel.command** on a Mac, or **Start Daylevel.bat** on Windows. If a Mac blocks the file, use the command below instead.
-3. Your browser opens on Today.
+1. Open **Start Daylevel.command** on a Mac, or **Start Daylevel.bat** on Windows. If a Mac blocks the file, use the command below instead.
+2. Your browser opens on Today.
+3. To have it start by itself after a restart, go to Settings, Opening Daylevel, and press **Start when I log in**. Without this, Daylevel stays closed after a restart until you start it again. Your plan is safe either way.
 
 Or in a terminal, from the folder:
 
@@ -63,6 +67,8 @@ Most people have never planned like this, so your AI can walk you through it. It
 
 It goes through: about you, your areas of life and the numbers you track, last year on a page, three years on, the goal map, picking one goal head to head, shaping that goal, its 13 weeks, habits at four levels, and your first week. You can stop any time and pick up where you left off. Until it's finished, Today shows how far you got.
 
+Then it offers to fill in the rest of the year planner with you, one page at a time: where you're starting, who you're becoming, the year in one line, this quarter, this month, what your life costs, money, health, people, trips, play and rest, and a bingo card.
+
 Then say things like "plan my day, I'm running on empty" or "help me with my Sunday review".
 
 ## Talk to it
@@ -77,14 +83,18 @@ Press **Talk** on any screen (or *Set it up by voice* on the first screen) and t
 
 ## Show your calendar
 
-Settings, Calendars. Paste the private link from Google, Apple or Outlook, or choose a calendar file. Links update about every 15 minutes while Daylevel is running. It only reads your calendar. To take your planned blocks the other way, export them as a file.
+**The easy way: let your AI copy it in.** If your AI app is connected to both Daylevel and your calendar (Claude with Google Calendar, for example), say "copy my calendar into Daylevel". It brings in the last week and the next 60 days. It's a copy, so ask it to refresh when things change.
+
+**Or link it, and it updates by itself.** Settings, Calendars. Paste the private link from Google, Apple or Outlook, or choose a calendar file. Links update about every 15 minutes while Daylevel is running. It only reads your calendar. To take your planned blocks the other way, export them as a file.
 
 ## Your data
 
 - Everything is in `~/.daylevel`, outside this folder, so you can replace the app without losing your plan. A backup is made on each day it runs, and the last 14 are kept.
 - To go back to a backup, stop Daylevel and close any AI app connected to it. `node bin/daylevel.js restore` lists the days, and `node bin/daylevel.js restore 2027-01-31` goes back to one. The plan you had until then is kept beside it.
 - Your AI can start Daylevel in the background when you ask it to open the planner. `node bin/daylevel.js stop` stops it.
+- Starting at login adds one small file to your computer's startup items. Turn it off in Settings, or with `node bin/daylevel.js autostart off`, and the file is removed. Do that before you delete Daylevel.
 - The page only answers your own computer. Other websites are refused.
+- Events your AI copies in were read by that AI first, through its own connection to your calendar.
 - Calendar links are never shown again in full, never included in the export, and never given to an AI. The same goes for your OpenAI key.
 - An AI you connect reads the plan you ask it about, and its company handles that under your settings with them.
 

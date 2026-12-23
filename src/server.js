@@ -10,6 +10,7 @@ import { chatPrompt, readAnswer } from './prompts.js';
 import { setupProgress } from './guide.js';
 import { voiceTools } from './voice.js';
 import { home } from './config.js';
+import { autostart, nodePath } from './autostart.js';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
 const SAFE = {
@@ -17,16 +18,7 @@ const SAFE = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'no-store',
 };
 
-/** The way in to Node that survives an update: the link on the PATH, if it leads to the Node running now. */
-function nodePath() {
-  for (const d of (process.env.PATH || '').split(path.delimiter)) {
-    const f = path.join(d, process.platform === 'win32' ? 'node.exe' : 'node');
-    try { if (path.isAbsolute(f) && fs.realpathSync(f) === fs.realpathSync(process.execPath)) return f; } catch { /* not there */ }
-  }
-  return process.execPath;
-}
-
-export function createServer(store, { fetcher, watchEvery = 700, backupDir, voiceFile = path.join(home(), 'voice.json'), voiceFetch } = {}) {
+export function createServer(store, { fetcher, watchEvery = 700, backupDir, voiceFile = path.join(home(), 'voice.json'), voiceFetch, startup = autostart() } = {}) {
   const cal = calendarTools(store, { fetcher });
   const voice = voiceTools({ file: voiceFile, store, ...(voiceFetch ? { fetch: voiceFetch } : {}) });
   const viewers = new Set();
@@ -81,6 +73,8 @@ export function createServer(store, { fetcher, watchEvery = 700, backupDir, voic
     ['POST', /^\/api\/suggestions\/(\d+)\/accept$/, (b, i) => accept(store, id(i), b.pick ?? null)],
     ['POST', /^\/api\/suggestions\/(\d+)\/reject$/, (_, i) => reject(store, id(i))],
     ['GET', /^\/api\/prompt\/(day|goal|review|year|connected-day|connected-goal|connected-review|connected-year|setup|connected-setup)\/([\d-]+)$/, (_, kind, d) => ({ text: chatPrompt(store, cal, kind, d) })],
+    ['GET', /^\/api\/autostart$/, () => startup.status()],
+    ['PUT', /^\/api\/autostart$/, b => { if (typeof b.on !== 'boolean') throw new Problem('Say on or off.'); return startup.set(b.on); }],
     ['GET', /^\/api\/connect$/, () => ({ command: nodePath(), script: path.join(ROOT, 'bin', 'daylevel.js') })],
   ];
   const files = {

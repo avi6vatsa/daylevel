@@ -22,11 +22,14 @@ Run `node --version`. If it's missing or older than 22.13, tell them and offer t
 
 ### 3. Start the planner
 
+On a Mac, check where this folder is first. If it's in Downloads, Documents or Desktop, offer to move it to their home folder before anything else: programs in those folders can't start by themselves, and moving it later breaks the AI connection from step 4.
+
 From this folder, start `node bin/daylevel.js` as a background process so it keeps running after your command finishes. It prints the address (usually http://127.0.0.1:4747) and opens their browser. If you can't run background processes, ask them to double-click **Start Daylevel.command** (Mac) or **Start Daylevel.bat** (Windows) instead.
 
 Tell them:
 - Their plan is saved in `~/.daylevel` (`node bin/daylevel.js where` prints it), outside this folder, so updating the app never touches it. It keeps a daily backup.
 - `node bin/daylevel.js stop` stops it. Starting it again is the same command.
+- After a restart it stays closed until someone starts it. Offer to have it start by itself at login (Mac and Windows). If they say yes, run `node bin/daylevel.js autostart on`. It adds one startup file; `autostart off` or Settings, Opening Daylevel removes it.
 - `node bin/daylevel.js demo` opens a copy with made-up data if they want to look around first.
 
 ### 4. Connect their AI app
@@ -44,12 +47,12 @@ A new connection usually loads in a new session. If the Daylevel tools (`get_sta
 
 ### 5. Walk them through setting up their plan
 
-When the tools are available, call `get_started` and follow its script. You're their planning mentor: one question at a time, a short explanation before each part, examples when they're stuck, their words, never invented answers. Each part becomes a suggestion they accept in the planner. They can stop any time; Today shows how far they got and `get_started` picks up there.
+When the tools are available, call `get_started` and follow its script. You're their planning mentor: one question at a time, a short explanation before each part, examples when they're stuck, their words, never invented answers. Each part becomes a suggestion they accept in the planner. They can stop any time; Today shows how far they got and `get_started` picks up there. After the core parts, offer the rest of the year planner, page by page.
 
 ### 6. Tell them about the extras
 
 - **Voice:** if they want to talk to it, they paste their OpenAI key in the planner, Settings, Voice (never into the chat), then press **Talk** on any screen. Every change shows as a card they keep or change. Daylevel keeps no recordings.
-- **Calendars:** Settings, Calendars. Their links never leave their computer and are never shown to an AI.
+- **Calendars:** if you can read their calendar through your own connection, offer to copy it in with `save_calendar`. Otherwise they paste a private link in Settings, Calendars. Their links never leave their computer and are never shown to an AI.
 - **Every day:** choose the level on Today in the morning; do the Sunday review each week. They can ask you to "plan my day, I'm running on rough" or "do my Sunday review with me".
 
 ## Working on the code
@@ -59,7 +62,7 @@ When the tools are available, call `get_started` and follow its script. You're t
 
 ### Where things are
 - `shared/` pure rules used by both server and browser
-- `src/` storage, calendar reading, web server, MCP server, voice calls (`voice.js`), the setup mentor (`mentor.md`, `guide.js`)
+- `src/` storage, calendar reading, web server, MCP server, voice calls (`voice.js`), starting at login (`autostart.js`), the setup mentor (`mentor.md`, `guide.js`)
 - `web/` the interface (`voice.js` is the Talk panel)
 - `skills/`, `.claude-plugin/`, `.mcp.json` the Claude plugin
 - `docs/superpowers/` designs and plans for each feature

@@ -9,9 +9,9 @@ import { createServer } from '../src/server.js';
 import { checkLink } from '../src/calendars.js';
 
 const ICS = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20270105T100000Z\r\nDTEND:20270105T110000Z\r\nSUMMARY:<b>Dentist</b>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
-async function up(t, fetcher, voiceFetch) {
+async function up(t, fetcher, voiceFetch, startup = { status: () => ({ supported: false, on: false }) }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-')), file = path.join(dir, 'a.db');
-  const store = openStore(file), server = createServer(store, { fetcher, watchEvery: 30, voiceFile: path.join(dir, 'voice.json'), voiceFetch });
+  const store = openStore(file), server = createServer(store, { fetcher, watchEvery: 30, voiceFile: path.join(dir, 'voice.json'), voiceFetch, startup });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   t.after(() => { server.close(); server.closeAllConnections(); store.close(); fs.rmSync(dir, { recursive: true }); });
@@ -23,6 +23,14 @@ async function up(t, fetcher, voiceFetch) {
   });
   return { call, port, file, store, dir };
 }
+
+test('starting at login is turned on and off from the planner only', async t => {
+  let on = false; const { call } = await up(t, undefined, undefined, { status: () => ({ supported: true, on }), set: v => { on = v; return { supported: true, on }; } });
+  assert.deepEqual((await call('GET', '/api/autostart')).body, { supported: true, on: false });
+  assert.equal((await call('PUT', '/api/autostart', { on: true })).body.on, true);
+  assert.equal((await call('PUT', '/api/autostart', { on: 'no' })).status, 400); assert.equal(on, true);
+  assert.equal((await call('PUT', '/api/autostart', { on: false }, { origin: 'https://evil.example' })).status, 403); assert.equal(on, true);
+});
 
 test('year pages save, read back and feed Goals', async t => {
   const { call } = await up(t);
